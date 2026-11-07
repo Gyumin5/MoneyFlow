@@ -209,6 +209,11 @@ def send_telegram(msg: str):
 
 # ═══ KIS API (기존 auto_trade_kis.py에서 가져옴) ═══
 
+TOKEN_TIME_FMT = '%Y-%m-%d %H:%M:%S'
+TOKEN_FAIL_COOLDOWN_S = 60.0
+_token_fail: tuple = ()   # (실패 시각 epoch, 사유) — 이 프로세스 안에서만 산다
+
+
 def _read_token_cache(margin=timedelta(0)):
     """캐시에 살아 있는 토큰이 있으면 그 문자열, 없거나 깨졌으면 None.
 
@@ -219,15 +224,36 @@ def _read_token_cache(margin=timedelta(0)):
     지금까지와 똑같이 돈다. 밤 조회 감시만 큰 여유를 줘서, 곧 만료될 토큰을 그 자리에서
     미리 바꾼다 — 발급 기회를 아침 리포트 한 번에서 밤 열한 번으로 늘리려는 것이다
     (2026-11-07 발급 403 으로 그날 리포트가 통째로 빈 뒤).
+
+    읽기는 두 형식을 다 받는다. fromisoformat 은 'T' 로 이은 것과 공백으로 이은 것을
+    같이 읽는다 — 그래서 이 파일이 쓴 옛 캐시도, 아래 _token_expiry 가 쓰는 캐시도 읽는다.
     """
     try:
         with open(TOKEN_FILE) as f:
             cached = json.load(f)
         token = cached['token']
-        expires = datetime.fromisoformat(cached['expires'])
+        expires = datetime.fromisoformat(str(cached['expires']).strip())
     except (OSError, ValueError, KeyError, TypeError):
         return None
     return token if (token and datetime.now() + margin < expires) else None
+
+
+def _token_expiry(data: dict) -> str:
+    """캐시에 적을 만료시각 문자열.
+
+    증권사가 준 access_token_token_expired 를 그대로 쓴다 — 그게 실제 만료 시각이고,
+    발급 시각 + 23시간이라는 우리 추정보다 정확하다.
+
+    형식을 '%Y-%m-%d %H:%M:%S' 로 고정하는 이유가 핵심이다. 같은 캐시 파일을 일간
+    리포트 쪽 auto_trade_kis 가 같이 읽는데, 그쪽은 strptime 으로 이 형식만 읽는다.
+    이 파일이 'T' 로 이은 ISO 로 적으면 리포트 쪽은 그 캐시를 못 읽고 자기가 또
+    발급한다 — 밤에 미리 받아 둬도 아침 발급이 그대로 일어난다(2026-11-07 확인).
+    """
+    raw = str(data.get('access_token_token_expired', '')).strip()
+    try:
+        return datetime.strptime(raw, TOKEN_TIME_FMT).strftime(TOKEN_TIME_FMT)
+    except ValueError:
+        return (datetime.now() + timedelta(hours=23)).strftime(TOKEN_TIME_FMT)
 
 
 def _get_token(margin=timedelta(0)) -> str:
@@ -241,10 +267,20 @@ def _get_token(margin=timedelta(0)) -> str:
     받는 것이 회차를 못 도는 것보다 낫다.
 
     margin 은 _read_token_cache 와 같은 뜻이다 — 잠금 밖·안 두 번 다 같은 여유로 본다.
+
+    발급이 막히면 TOKEN_FAIL_COOLDOWN_S 동안 다시 안 두드린다. 조회 한 번이
+    _get 을 여러 번 부르고 _get 은 실패 시 세 번 재시도하는데, 그때마다 여기를
+    거치므로 발급 창구가 막힌 회차에는 한 회차에 열 번 넘게 요청이 나간다 —
+    증권사 제한은 1분에 한 번이다(EGW00133).
     """
+    global _token_fail
     token = _read_token_cache(margin)
     if token:
         return token
+
+    if _token_fail and time.time() - _token_fail[0] < TOKEN_FAIL_COOLDOWN_S:
+        raise RuntimeError(f'토큰 발급이 방금 막혔다 — {TOKEN_FAIL_COOLDOWN_S:.0f}초 안에는 '
+                           f'다시 안 두드린다: {_token_fail[1]}')
 
     lock_fd = None
     try:
@@ -261,17 +297,34 @@ def _get_token(margin=timedelta(0)) -> str:
         if token:
             return token
 
-        resp = requests.post(f'{BASE_URL}/oauth2/tokenP', json={
-            'grant_type': 'client_credentials',
-            'appkey': KIS_APP_KEY, 'appsecret': KIS_APP_SECRET,
-        }, timeout=10)
-        data = resp.json()
-        token = data['access_token']
-        expires = datetime.now() + timedelta(hours=23)
+        try:
+            resp = requests.post(f'{BASE_URL}/oauth2/tokenP', json={
+                'grant_type': 'client_credentials',
+                'appkey': KIS_APP_KEY, 'appsecret': KIS_APP_SECRET,
+            }, timeout=10)
+            try:
+                data = resp.json()
+            except ValueError:
+                data = {}
+            token = data.get('access_token')
+            if not token:
+                why = (data.get('error_description') or data.get('msg1')
+                       or f'본문 없음(HTTP {resp.status_code})')
+                code = data.get('error_code') or data.get('msg_cd') or ''
+                raise RuntimeError(f'HTTP {resp.status_code} {code} {why}'.strip())
+        except Exception as e:  # noqa: BLE001 — 망 오류와 거절을 같은 자리에서 기억한다
+            _token_fail = (time.time(), f'{type(e).__name__}: {e}')
+            raise
+
+        _token_fail = ()
         tmp = f'{TOKEN_FILE}.tmp{os.getpid()}'
         with open(tmp, 'w') as f:
-            json.dump({'token': token, 'expires': expires.isoformat()}, f)
+            json.dump({'token': token, 'expires': _token_expiry(data)}, f)
         os.replace(tmp, TOKEN_FILE)
+        try:
+            os.chmod(TOKEN_FILE, 0o600)
+        except OSError:
+            pass
         return token
     finally:
         if lock_fd is not None:

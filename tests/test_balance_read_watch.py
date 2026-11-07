@@ -45,20 +45,25 @@ class _FakeAPI:
 OK = ({'BIL': 1534, 'PDBC': 7041}, 304152.0, 1324.6)
 
 
-def run(seq, send_fails=0, streak_path=None, pre_state=None):
+def run(seq, send_fails=0, streak_path=None, pre_state=None, token_seq=None):
     """회차를 차례로 돌리고 (반환코드 목록, 보낸 알림 목록) 을 준다.
 
     send_fails: 앞에서 몇 번의 알림 전송을 실패시킬까 (전송 자체가 터지는 상황).
     streak_path: 상태 파일 경로를 지정한다 (못 쓰는 경로를 주면 기록 실패가 된다).
     pre_state: 회차 전에 상태 파일에 미리 적어 둘 내용.
+    token_seq: 회차별 토큰 상황. None 이면 캐시가 늘 넉넉하다(발급 자체를 안 탄다).
+               'live'=넉넉함, 'issue'=짧아서 받아서 성공, 'fail'=짧은데 발급이 막힘.
     """
     if streak_path is None:
         streak_path = os.path.join(tempfile.mkdtemp(), 'streak.json')
     if pre_state is not None:
         with open(streak_path, 'w') as f:
             json.dump(pre_state, f)
-    old = (w.STREAK_FILE, ex.KISAPI, ex.send_telegram, ex.log)
+    old = (w.STREAK_FILE, ex.KISAPI, ex.send_telegram, ex.log,
+           ex._read_token_cache, ex._get_token)
     alerts, rcs, left = [], [], [send_fails]
+    tokens = list(token_seq or ['live'] * len(seq))
+    cur = ['live']
 
     def _send(m):
         if left[0] > 0:
@@ -66,15 +71,27 @@ def run(seq, send_fails=0, streak_path=None, pre_state=None):
             raise RuntimeError('텔레그램 전송 실패')
         alerts.append(m)
 
+    def _cache(margin=None):
+        return 'TOK' if cur[0] == 'live' else None
+
+    def _issue(margin=None):
+        if cur[0] == 'fail':
+            raise RuntimeError('HTTP 403 EGW00002 서버 에러가 발생했습니다.')
+        return 'TOK'
+
     try:
         w.STREAK_FILE = streak_path
         ex.KISAPI = _FakeAPI
         ex.send_telegram = _send
+        ex._read_token_cache = _cache
+        ex._get_token = _issue
         _FakeAPI.seq = list(seq)
-        for _ in seq:
+        for i in range(len(seq)):
+            cur[0] = tokens[i] if i < len(tokens) else 'live'
             rcs.append(w.main())
     finally:
-        w.STREAK_FILE, ex.KISAPI, ex.send_telegram, ex.log = old
+        (w.STREAK_FILE, ex.KISAPI, ex.send_telegram, ex.log,
+         ex._read_token_cache, ex._get_token) = old
     return rcs, alerts, streak_path
 
 
@@ -160,6 +177,42 @@ fresh = {'fail_streak': 1, 'alerted': False,
 path = os.path.join(tempfile.mkdtemp(), 'streak.json')
 rcs, alerts, _ = run([BAD], streak_path=path, pre_state=fresh)
 check("알림 한 건", len(alerts) == 1, str(alerts))
+
+print(f"\n[설정] 토큰 발급은 연속 {w.TOKEN_FAIL_ALERT_STREAK}회에서 알린다")
+
+print("\n[15] 발급이 막혀도 조회가 되면 조회 실패로 세지 않는다 — 창구가 다르다")
+rcs, alerts, path = run([OK, OK], token_seq=['fail', 'fail'])
+check("반환코드 전부 0", rcs == [0, 0], str(rcs))
+check("알림 없음 (문턱 전)", alerts == [], str(alerts))
+with open(path) as f:
+    saved = json.load(f)
+check("발급 실패만 센다", saved.get('token_fail_streak') == 2 and saved.get('fail_streak') == 0,
+      str(saved))
+
+print("\n[16] 발급이 연속 세 번 막히면 한 번만 알린다")
+rcs, alerts, _ = run([OK, OK, OK, OK], token_seq=['fail'] * 4)
+check("알림 한 건", len(alerts) == 1, str(alerts))
+check("토큰 얘기다", '접근토큰' in alerts[0] if alerts else False, str(alerts))
+check("조회 실패로 안 적는다", '계좌 조회' not in alerts[0] if alerts else False, str(alerts))
+
+print("\n[17] 다시 받아지면 해소를 알리고 센 것을 지운다")
+rcs, alerts, path = run([OK] * 4, token_seq=['fail', 'fail', 'fail', 'issue'])
+check("알림 두 건", len(alerts) == 2, str(alerts))
+check("둘째가 해소", '다시 된다' in alerts[1] if len(alerts) > 1 else False, str(alerts))
+with open(path) as f:
+    saved = json.load(f)
+check("센 것을 지운다", saved.get('token_fail_streak') == 0 and not saved.get('token_alerted'),
+      str(saved))
+
+print("\n[18] 캐시가 넉넉하면 발급을 안 탄다 — 알린 것도 그대로 둔다")
+pre = {'fail_streak': 0, 'alerted': False, 'token_fail_streak': 3, 'token_alerted': True,
+       'updated_at': datetime.now().strftime(w.TIME_FMT)}
+path = os.path.join(tempfile.mkdtemp(), 'streak.json')
+rcs, alerts, _ = run([OK], streak_path=path, pre_state=pre, token_seq=['live'])
+check("해소를 안 알린다", alerts == [], str(alerts))
+with open(path) as f:
+    saved = json.load(f)
+check("알린 상태를 유지한다", saved.get('token_alerted') is True, str(saved))
 
 print()
 if FAILED:
