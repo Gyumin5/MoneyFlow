@@ -650,6 +650,26 @@ def alloc_acct_errors(accounts: dict) -> list:
             out.append(f"{name}: 총액 0 — 조회 실패로 본다")
     return out
 
+
+def t3u_gated_max(rel_under_stock, rel_under_spot, rel_under_fut,
+                  stock_canary_on, spot_canary_on, fut_canary_on):
+    """카나리가 켜진 슬리브의 '목표 대비 모자람' 만 골라 그 최대값을 돌려준다 (2026-11-07).
+
+    맨 윗줄 판정(ACT / NEAR / WATCH / NO ACTION)이 쓰는 값이다. 진짜 트리거인 t3u_fire 는
+    슬리브마다 카나리를 같이 보는데, 이 값이 카나리를 안 보면 꺼진 슬리브의 모자람만으로
+    'ACT — 자산간 송금 필요' 가 뜬다. 2026-11-07 리포트에서 맨 위 ACT(125%)와 아래
+    '✅ 트리거 내' 가 같이 떴다 — 바이낸스가 목표보다 25% 모자랐지만 그 카나리가 꺼져 있어
+    실제 트리거는 안 켜졌고 송금 알림도 안 나갔다. 도입은 2026-05-27 db251ae 다.
+
+    돌려주는 값이 REBAL_T3U_REL 이상인 것과 t3u_fire 가 참인 것은 같은 뜻이다.
+    """
+    return max(
+        rel_under_stock if stock_canary_on else 0.0,
+        rel_under_spot if spot_canary_on else 0.0,
+        rel_under_fut if fut_canary_on else 0.0,
+    )
+
+
 def get_cash_buffer(sleeve: str = 'stock'):
     """sleeve 별 현금 버퍼 비율. 그 슬리브의 상태파일에서만 읽는다.
 
@@ -3118,11 +3138,15 @@ if __name__ == "__main__":
                 _t1_lbl, _t1_ic = _trig_status(_t1_p)
                 _verdict_signals.append(('T1', _t1_p, _t1_lbl))
                 alloc_lines.append(f"  {_t1_ic} T1 {ht*100:.2f}/{REBAL_HT_THRESHOLD*100:.0f}pp [{_t1_lbl}]")
-                _max_ru = max(rel_under_stock, rel_under_spot, rel_under_fut)
+                _max_ru_raw = max(rel_under_stock, rel_under_spot, rel_under_fut)
+                _max_ru = t3u_gated_max(rel_under_stock, rel_under_spot, rel_under_fut,
+                                        _stock_canary_on, _spot_canary_on, _fut_canary_on)
                 _t3u_p = _max_ru / REBAL_T3U_REL if REBAL_T3U_REL > 0 else 0
                 _t3u_lbl, _t3u_ic = _trig_status(_t3u_p)
                 _verdict_signals.append(('T3U_max', _t3u_p, _t3u_lbl))
-                alloc_lines.append(f"  {_t3u_ic} T3U_can {_max_ru*100:.0f}/{REBAL_T3U_REL*100:.0f}% [{_t3u_lbl}]")
+                _t3u_note = (f" (카나리 꺼진 슬리브 최대 {_max_ru_raw*100:.0f}% 는 뺐다)"
+                             if _max_ru_raw > _max_ru else "")
+                alloc_lines.append(f"  {_t3u_ic} T3U_can {_max_ru*100:.0f}/{REBAL_T3U_REL*100:.0f}% [{_t3u_lbl}]{_t3u_note}")
                 if fire:
                     alloc_lines.append(f"  🔔 리밸 필요 — {' | '.join(fire_reason)}")
                 else:
