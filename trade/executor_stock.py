@@ -209,11 +209,16 @@ def send_telegram(msg: str):
 
 # ═══ KIS API (기존 auto_trade_kis.py에서 가져옴) ═══
 
-def _read_token_cache():
+def _read_token_cache(margin=timedelta(0)):
     """캐시에 살아 있는 토큰이 있으면 그 문자열, 없거나 깨졌으면 None.
 
     깨진 파일을 예외로 올리지 않는다 — 쓰다 만 캐시 하나가 그 뒤의 모든 회차를
     통째로 막으면 안 된다. 못 읽으면 없는 것으로 보고 새로 받는다.
+
+    margin 은 "이만큼 뒤에도 살아 있어야 쓴다" 는 여유다. 기본 0 이라 집행기·리포트는
+    지금까지와 똑같이 돈다. 밤 조회 감시만 큰 여유를 줘서, 곧 만료될 토큰을 그 자리에서
+    미리 바꾼다 — 발급 기회를 아침 리포트 한 번에서 밤 열한 번으로 늘리려는 것이다
+    (2026-11-07 발급 403 으로 그날 리포트가 통째로 빈 뒤).
     """
     try:
         with open(TOKEN_FILE) as f:
@@ -222,10 +227,10 @@ def _read_token_cache():
         expires = datetime.fromisoformat(cached['expires'])
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return token if (token and datetime.now() < expires) else None
+    return token if (token and datetime.now() + margin < expires) else None
 
 
-def _get_token() -> str:
+def _get_token(margin=timedelta(0)) -> str:
     """OAuth 토큰 (캐시 사용).
 
     이 파일은 집행기와 밤 조회 감시가 같이 쓴다. 그래서 셋을 지킨다 —
@@ -234,8 +239,10 @@ def _get_token() -> str:
     ⑶ 깨진 캐시는 없는 것으로 보고 다시 받는다.
     잠금을 못 잡는 환경이면 잠금 없이 같은 순서로 진행한다 — 토큰을 한 번 더
     받는 것이 회차를 못 도는 것보다 낫다.
+
+    margin 은 _read_token_cache 와 같은 뜻이다 — 잠금 밖·안 두 번 다 같은 여유로 본다.
     """
-    token = _read_token_cache()
+    token = _read_token_cache(margin)
     if token:
         return token
 
@@ -250,7 +257,7 @@ def _get_token() -> str:
 
     try:
         # 잠금을 기다리는 동안 다른 쪽이 받아 뒀을 수 있다.
-        token = _read_token_cache()
+        token = _read_token_cache(margin)
         if token:
             return token
 

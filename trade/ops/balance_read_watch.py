@@ -24,7 +24,7 @@
 import json
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, '/home/ubuntu')
@@ -95,6 +95,48 @@ def _log_alert(text: str, sent: bool) -> None:
         pass
 
 
+REPORT_HOUR, REPORT_MIN = 9, 15   # 아침 일간 리포트 시각 (crontab 09:15)
+TOKEN_SAFETY_H = 2.0              # 그 리포트 뒤로도 토큰이 남아 있어야 하는 여유
+
+
+def token_deadline(now: datetime) -> datetime:
+    """캐시 토큰이 적어도 이 시각까지는 살아 있어야 한다.
+
+    다음 아침 리포트 시각 + 여유다. 이보다 일찍 끝나는 토큰은 이 회차에서 미리 바꾼다.
+
+    왜 이 기준인가. 토큰 수명이 23시간이라 아침 리포트가 받은 토큰은 다음 날 아침
+    리포트 직전에 만료된다 — 발급 기회가 하루에 그 한 번뿐이고, 그 한 번이 막히면
+    그날 기록이 통째로 빈다(2026-11-07 403 EGW00002). 밤 감시가 이 기준으로 미리
+    바꾸면 발급 자리가 20시로 옮겨가고, 실패해도 06시까지 열 번 더 시도한다.
+
+    자리가 20시에 머무는 것은 저절로 된다 — 20시에 받은 토큰은 다음 날 19시에
+    끝나므로 그 다음 20시 회차에서 이미 만료다. 그래서 하룻밤에 한 번만 받는다.
+    """
+    rpt = now.replace(hour=REPORT_HOUR, minute=REPORT_MIN, second=0, microsecond=0)
+    if rpt <= now:
+        rpt += timedelta(days=1)
+    return rpt + timedelta(hours=TOKEN_SAFETY_H)
+
+
+def _refresh_token(ex) -> None:
+    """곧 끝날 토큰이면 이 회차에서 미리 바꾼다. 실패해도 조회는 그대로 진행한다.
+
+    실패를 여기서 세지 않는 이유. 캐시 토큰이 아직 살아 있으면 조회는 멀쩡히 된다 —
+    그걸 실패로 세면 돌아가는 감시가 거짓 경보를 낸다. 발급이 계속 막히면 다음 회차가
+    다시 시도하고, 끝까지 안 되면 아침 리포트가 그때 막혀 드러난다.
+    """
+    now = datetime.now()
+    try:
+        margin = token_deadline(now) - now
+        before = ex._read_token_cache(margin)
+        if before:
+            return
+        ex._get_token(margin)
+        print(f'{_now()}  토큰을 미리 받았다 (다음 아침 리포트까지 못 버티는 캐시)')
+    except Exception as e:  # noqa: BLE001 — 발급 실패가 조회 감시를 멈추게 두지 않는다
+        print(f'{_now()}  토큰 미리받기 실패 — 다음 회차에 다시 한다: {type(e).__name__}: {e}')
+
+
 def _notify(ex, text: str) -> bool:
     """보냈으면 True. 전송 자체가 실패하면 그 사실을 적고 False.
 
@@ -118,6 +160,7 @@ def main() -> int:
     ex.log = lambda msg='': print(f'{_now()}  | {str(msg).strip()}')
 
     prev = _read_state()
+    _refresh_token(ex)
     try:
         holdings, total_usd, exrt = ex.KISAPI(dry_run=True).get_balance()
     except Exception as e:  # noqa: BLE001  — BalanceUnavailable 과 그 밖의 모두
