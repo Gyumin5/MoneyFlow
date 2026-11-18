@@ -201,9 +201,21 @@ def get_snapshots():
         return jsonify({"error": "인증 필요"}), 403
     conn = sqlite3.connect(ASSETS_DB)
     conn.row_factory = sqlite3.Row
-    rows = conn.execute("SELECT * FROM snapshots ORDER BY snapshot_date").fetchall()
+    rows = [dict(r) for r in conn.execute("SELECT * FROM snapshots ORDER BY snapshot_date").fetchall()]
+    # 입출금 장부(cash_flow_ledger.py 가 09:15 리포트 직후 쓴다)의 그날 사건을 줄마다 붙인다.
+    # 기타(작은 차이)는 화면에 안 쓰므로 뺀다. 표가 아직 없으면 빈 목록이다.
+    flows, computed_at = {}, None
+    has_table = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cash_flows'").fetchone()
+    if has_table:
+        for f in conn.execute("SELECT date, account, kind, asset, qty, amount_krw, note, source, is_external "
+                              "FROM cash_flows WHERE kind != '기타' ORDER BY date, account, seq"):
+            flows.setdefault(f['date'], []).append(dict(f))
+        computed_at = conn.execute("SELECT max(computed_at) FROM cash_flows").fetchone()[0]
     conn.close()
-    return jsonify([dict(r) for r in rows])
+    for r in rows:
+        r['flows'] = flows.get(r['snapshot_date'], [])
+        r['flows_computed_at'] = computed_at
+    return jsonify(rows)
 
 @app.route('/api/assets/snapshots', methods=['POST'])
 def save_snapshot():

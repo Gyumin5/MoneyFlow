@@ -572,6 +572,27 @@ def save_daily_live_snapshot():
         "cash_krw": cash_krw,
         "total_krw": total_krw,
     }
+def run_cash_flow_ledger():
+    """스냅샷 직후 입출금 장부의 최근 7일을 다시 계산하고 일간 리포트에 넣을 줄을 돌려준다.
+    별도 프로세스로 90초 제한을 둔다 — 실패·시간초과여도 스냅샷과 리포트는 그대로 가고 이전 장부
+    줄도 남는다(토론 run-20261118T003100Z). 매매 경로와 무관하다."""
+    import subprocess
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cash_flow_ledger.py')
+    db_path = ASSETS_DB if os.path.isdir(os.path.dirname(ASSETS_DB)) else os.path.join(".", "assets.db")
+    try:
+        p = subprocess.run([sys.executable, script, '--db', db_path, '--write'],
+                           capture_output=True, text=True, timeout=90)
+    except subprocess.TimeoutExpired:
+        return ['📒 입출금 장부 계산 실패: 90초 초과 (이전 기록은 그대로)']
+    except Exception as e:
+        return [f'📒 입출금 장부 계산 실패: {type(e).__name__} (이전 기록은 그대로)']
+    if p.returncode != 0:
+        why = (p.stderr.strip().splitlines() or [f'rc={p.returncode}'])[-1][:160]
+        return [f'📒 입출금 장부 계산 실패: {why} (이전 기록은 그대로)']
+    parts = p.stdout.split('---REPORT---', 1)
+    return [l for l in parts[1].splitlines() if l.strip()] if len(parts) == 2 else []
+
+
 STRATEGY_VERSION = "V25"
 VERSION_HISTORY = [
     ("V25", "2026-05-28",
@@ -2447,6 +2468,23 @@ def save_html(log_global, final_port, s_port, c_port, s_stat, c_stat, turnover, 
                     }}
                     const months = Object.keys(monthRows).sort().reverse();
 
+                    // 입출금 장부(cash_flows) — 그날 사건을 날짜 줄 밑에 한 줄씩. 기타는 API 가 이미 뺐다.
+                    function flowHtml(s, withDate) {{
+                        const fl = s.flows || [];
+                        const pre = withDate ? (s.snapshot_date || '').substring(5) + ' ' : '';
+                        if (!fl.length) return '';
+                        const acc = {{stock: '주식', upbit: '업비트', binance: '바이낸스'}};
+                        const esc = t => String(t).replace(/[&<>"]/g, c => ({{'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}})[c]);
+                        return fl.map(f => {{
+                            const amt = (f.amount_krw === null || f.amount_krw === undefined) ? '금액 미상'
+                                : (f.amount_krw > 0 ? '+' : '') + fmtKrwFull(f.amount_krw);
+                            const col = f.kind === '확인 필요' ? '#c0392b' : (f.is_external ? '#1a5fb4' : '#888');
+                            return '<div style="font-size:0.82em;color:' + col + ';padding:0 0 3px 0;">' + pre
+                                + (acc[f.account] || esc(f.account)) + ' ' + esc(f.kind) + ' ' + amt
+                                + (f.note ? ' · ' + esc(f.note.trim()) : '') + '</div>';
+                        }}).join('');
+                    }}
+
                     function histItem(s, bold) {{
                         const dt = s.snapshot_date||s.month;
                         const fw = bold ? 'font-weight:700;' : 'color:#555;';
@@ -2456,7 +2494,8 @@ def save_html(log_global, final_port, s_port, c_port, s_stat, c_stat, turnover, 
                             +'<div style="display:flex;gap:8px;padding:0 0 4px 0;font-size:0.82em;color:#888;">'
                             +'<span>\uc8fc\uc2dd '+fmt(s.stock_krw)+'</span>'
                             +'<span>\ucf54\uc778 '+fmt(s.coin_krw)+'</span>'
-                            +'<span>\ud604\uae08 '+fmt(s.cash_krw)+'</span></div>';
+                            +'<span>\ud604\uae08 '+fmt(s.cash_krw)+'</span></div>'
+                            +flowHtml(s);
                     }}
 
                     for (const ym of months) {{
@@ -2474,7 +2513,8 @@ def save_html(log_global, final_port, s_port, c_port, s_stat, c_stat, turnover, 
                         card += '<div style="display:flex;gap:8px;font-size:0.82em;color:#888;">'
                             +'<span>\uc8fc\uc2dd '+fmt(last.stock_krw)+'</span>'
                             +'<span>\ucf54\uc778 '+fmt(last.coin_krw)+'</span>'
-                            +'<span>\ud604\uae08 '+fmt(last.cash_krw)+'</span></div>';
+                            +'<span>\ud604\uae08 '+fmt(last.cash_krw)+'</span></div>'
+                            +flowHtml(last, true);  // \uadf8 \ub2ec \ucd5c\uc2e0 \uc904\uc740 \ud3bc\uce5c \ubaa9\ub85d\uc5d0 \uc5c6\uc5b4\uc11c \uc5ec\uae30\uc11c \ubcf4\uc778\ub2e4
 
                         if (hasMore) {{
                             card += '<div id="'+monthId+'" style="display:none;margin-top:6px;border-top:1px solid #eee;padding-top:6px;">';
@@ -2695,6 +2735,7 @@ if __name__ == "__main__":
     coin_total_krw = sum(my_holdings_krw.values()) + my_cash
     save_html(log, final_port, s_port, c_port, s_stat, c_stat, turnover, [], [], target_date, krw_prices, s_meta, c_meta, {}, my_holdings_krw, action_guide, integrated_rows, coin_total_krw=coin_total_krw)
 
+    cash_flow_lines = []  # 일간 리포트의 📒 입출금 칸. 스냅샷이 저장된 날만 계산한다.
     try:
         snap = save_daily_live_snapshot()
         if snap.get('skipped'):
@@ -2704,6 +2745,8 @@ if __name__ == "__main__":
                 f"✅ Daily snapshot saved: {snap['snapshot_date']} "
                 f"(stock={snap['stock_krw']:,.0f}, coin={snap['coin_krw']:,.0f}, cash={snap['cash_krw']:,.0f}, total={snap['total_krw']:,.0f})"
             )
+            cash_flow_lines = run_cash_flow_ledger()
+            print('\n'.join(cash_flow_lines) or '📒 입출금 없음')
     except Exception as e:
         print(f"⚠️ daily snapshot 저장 실패: {e}")
 
@@ -3370,6 +3413,7 @@ if __name__ == "__main__":
                 + '\n'.join(canary_lines) + "\n\n"
                 + _pd_block
                 + '\n'.join(alloc_lines)
+                + ('\n\n' + '\n'.join(cash_flow_lines) if cash_flow_lines else '')
             )
         if PORTFOLIO_PUBLIC_URL:
             _tg_sum = send_telegram(summary, button_text="대시보드 열기", button_url=PORTFOLIO_PUBLIC_URL)
