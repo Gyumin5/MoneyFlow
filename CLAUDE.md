@@ -454,6 +454,7 @@ cd /home/gmoh/mon/251229 && bash run_tests.sh
 - `trade/coin_live_engine.py` → `~/coin_live_engine.py`
 - `trade/ops/serve.py` → `~/serve.py`
 - `trade/ops/trade_api_server.py` → `~/trade_api_server.py`
+- `trade/ops/cash_flow_ledger.py` → `~/cash_flow_ledger.py` (입출금 장부. 개인 리포트가 부르고 assets.db cash_flows 표에 쓴다. 매매 경로 아님)
 - `trade/ops/watchdog_serve.sh` → `~/watchdog_serve.sh`
 - `trade/ops/run_executor.sh` → `~/run_executor.sh`
 - `trade/ops/run_recommend.sh` → `~/run_recommend.sh`

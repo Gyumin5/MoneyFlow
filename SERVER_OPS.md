@@ -8,6 +8,7 @@
 |------|------|------|
 | 정적 HTML 서버 | `trade/ops/serve.py` | `~/serve.py` |
 | Flask API 서버 (포트 5000) | `trade/ops/trade_api_server.py` | `~/trade_api_server.py` |
+| 입출금 장부 (09:15 개인 리포트가 하위 프로세스로 부른다, 확인 목록 `~/cash_flow_confirm.json`) | `trade/ops/cash_flow_ledger.py` | `~/cash_flow_ledger.py` |
 | 워치독 (5분 주기) | `trade/ops/watchdog_serve.sh` | `~/watchdog_serve.sh` |
 | executor 래퍼 (flock + 랜덤 지연) | `trade/ops/run_executor.sh` | `~/run_executor.sh` |
 | recommend 래퍼 (flock + 재시도) | `trade/ops/run_recommend.sh` | `~/run_recommend.sh` |
