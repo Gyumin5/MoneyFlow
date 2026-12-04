@@ -1431,6 +1431,7 @@ _RE_EXEC_DAY = re.compile(r'^\[(\d{4}-\d{2}-\d{2})')
 _RE_EXEC_ORDER = re.compile(r'주문 (buy|sell) ([A-Z]+) (\d+)주')
 _RE_EXEC_BAL = re.compile(r"잔고: (\{[^}]*\})")
 _RE_EXEC_TARGET = re.compile(r"보고 \(silent\): target=(\{[^}]*\})")
+_RE_EXEC_RUN = re.compile(r'^\[[^\]]+\] \[([0-9a-f]{4,})\]')
 
 
 def parse_stock_exec_log(raw: str) -> dict:
@@ -1439,10 +1440,18 @@ def parse_stock_exec_log(raw: str) -> dict:
     모으는 것 셋 — 그날 낸 주문(부호 있는 주식 수), 그날 끝 잔고, 찍혔으면 목표.
     같은 날 두 번 돌면 주문은 합치고 잔고는 뒤엣것이 끝이다.
     """
+    # 손으로 돌린 --dry-run 회차는 주문도 잔고 변화도 없다 — 실행으로 세면 '목표 밖 보유' 로
+    # 거짓 불일치가 난다(2026-12-04 배포 확인 dry-run 이 그랬다). 회차 번호로 통째로 뺀다.
+    dry = {mr.group(1) for line in raw.splitlines()
+           if ('mode=DRY-RUN' in line or '[DRY]' in line)
+           for mr in [_RE_EXEC_RUN.match(line)] if mr}
     days = {}
     for line in raw.splitlines():
         m = _RE_EXEC_DAY.match(line)
         if not m:
+            continue
+        mr = _RE_EXEC_RUN.match(line)
+        if mr and mr.group(1) in dry:
             continue
         rec = days.setdefault(m.group(1),
                               {'orders': [], 'balance': None, 'target': None})

@@ -61,6 +61,15 @@ class TestParse(unittest.TestCase):
         self.assertEqual(day['orders'], [('EEM', 2)])
         self.assertEqual(day['balance']['EEM'], 12)
 
+    def test_손으로_돌린_dry_run_회차는_빼고_센다(self):
+        dry = LOG + ("[2026-10-14 13:17:24] [dddd] 주식 executor 시작\n"
+                     "[2026-10-14 13:17:31] [dddd]   [DRY] sell SPY 7주 @ $500\n"
+                     "[2026-10-14 13:17:53] [dddd] 주식 보고 (silent): target={'EEM': 1.0} max_diff=0.5 mode=DRY-RUN\n"
+                     "[2026-10-14 13:17:53] [dddd] 주식 executor 완료 (29.3s) | 잔고: {'SPY': 7, 'EEM': 10, 'VNQ': 5}\n")
+        day = parse_stock_exec_log(dry)['2026-10-14']
+        self.assertIsNone(day['target'])
+        self.assertEqual(day['orders'], [])
+
 
 class TestIdentity(unittest.TestCase):
     """그날 끝 잔고 = 전날 끝 잔고 + 그날 낸 주문의 부호 합."""
