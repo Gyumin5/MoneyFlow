@@ -26,6 +26,11 @@ OFF_SLOT = {'PDBC': 'PDBC', 'DJP': 'DJP', '없음': None}
 WIN_SIZES = (504, 756, 1008)
 STRIDES = (63, 126, 252)
 ANCHORS = list(range(0, 69, 7))
+# nolump 판(운영자 10440): PDBC·DJP 를 빼고, 몰아주기 분배·발행사 위험 없는 원자재 대체만 본다.
+if len(sys.argv) > 1 and sys.argv[1] == 'nolump':
+    OUT = '/home/gmoh/mon/251229/state/20261204-def-combo-nolump'
+    POOL = ('IEF', 'TLT', 'TIP', 'BNDX', 'GLD', 'SLV')
+    OFF_SLOT = {'없음': None, 'SLV': 'SLV', 'XLE': 'XLE', 'GUNR': 'GUNR'}
 
 _orig_pre = m.precompute
 
@@ -110,8 +115,7 @@ def main():
     df.to_csv(os.path.join(OUT, 'combo.csv'), index=False)
     for w in ('긴판', '짧은판'):
         s = df[df.window == w].sort_values('rank')
-        print('\n==', w, '순위 상위 25 (현행 =',
-              '%.1f' % s[s.name == '공격 PDBC | 방어 BIL·IEF·BNDX·GLD·PDBC']['rank'].iloc[0], ')')
+        print('\n==', w, '순위 상위 25')
         print(s.head(25).to_string(index=False, float_format=lambda x: '%.3f' % x))
     print('\n소요 %.0f초' % (time.time() - t0))
 
