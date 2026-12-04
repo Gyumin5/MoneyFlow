@@ -48,6 +48,26 @@ def main():
     if ex.refill_retired_snaps(sig, st4) != ['1'] or st4['snapshots']['0']['weights'] != {'BIL': 0.5, 'GLD': 0.5}:
         fails.append(f"4: {st4['snapshots']}")
 
+    # 6) 카나리 켜진 날은 공격 신호로 채우고, 앵커 시간표는 그대로다.
+    st6 = state_with(['BIL', 'BNDX'], {'BIL': 0.5, 'BNDX': 0.5})
+    on = {'stock': {'risk_on': True, 'offense_picks': ['SPY', 'GLD'],
+                    'offense_weights': {'SPY': 1 / 3, 'GLD': 1 / 3, 'Cash': 1 / 3}}}
+    if ex.refill_retired_snaps(on, st6) != ['0', '1', '2'] or st6['snapshots']['2']['picks'] != ['SPY', 'GLD'] \
+            or [st6['snapshots'][str(i)]['next_rebal_date'] for i in range(ex.N_SNAPS)] != sched:
+        fails.append(f"6: {st6['snapshots']}")
+
+    # 7) 새 신호에도 빠진 종목이 섞였으면 덮지 않는다 — 덮으면 매 회차 정리가 되풀이된다.
+    st7 = state_with(['BIL', 'BNDX'], {'BIL': 0.5, 'BNDX': 0.5})
+    mixed = {'stock': {'risk_on': False, 'defense_picks': ['BIL', 'PDBC'],
+                       'defense_weights': {'BIL': 0.5, 'PDBC': 0.5}}}
+    if ex.refill_retired_snaps(mixed, st7) != [] or 'rebalancing_needed' in st7:
+        fails.append(f"7: {st7}")
+
+    # 8) 현금 키 대소문자는 빠진 종목으로 잡지 않는다.
+    st8 = state_with(['BIL'], {'BIL': 0.5, 'CASH': 0.5})
+    if ex.refill_retired_snaps(sig, st8) != []:
+        fails.append('8: CASH 를 빠진 종목으로 잡았다')
+
     # 5) 유니버스 정의 자체 — PDBC·BNDX 가 빠지고 방어는 IEF·BIL·GLD 다.
     s = ex.stock_strat
     if 'PDBC' in s.OFFENSIVE_STOCK_UNIVERSE or set(s.DEFENSIVE_STOCK_UNIVERSE) != {'IEF', 'BIL', 'GLD'}:

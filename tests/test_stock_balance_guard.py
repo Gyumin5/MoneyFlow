@@ -2644,6 +2644,43 @@ check("[양성] 주문이 없으면 중간 저장도 없다", _snaps58b == [], s
 check("[양성] 값을 다 매긴 회차는 완료로 닫힌다", _r58b.get('completed') is True,
       str(_r58b.get('completed')))
 
+print("\n[59] 2026-12-04 유니버스에서 빠진 BNDX — 한 회차 전체로 팔고, 다음 회차엔 다시 안 건드린다")
+# 서버 상태 그대로: 세 스냅샷 BIL·BNDX 50/50, 계좌도 BIL·BNDX. 그날 방어 신호는 BIL 하나.
+_bal59 = {'rt_cd': '0', 'output1': [
+    {'ovrs_pdno': 'BIL', 'ovrs_cblc_qty': '1534', 'ovrs_stck_evlu_amt': str(LIVE_BIL), 'now_pric2': '91.60'},
+    {'ovrs_pdno': 'BNDX', 'ovrs_cblc_qty': '2734', 'ovrs_stck_evlu_amt': '133000.0', 'now_pric2': '48.65'},
+]}
+_full59 = dict(FULL, TTTS3012R=_bal59)
+_st59 = _state(_FrozenDatetime.now().date())
+for _k in _st59['snapshots']:
+    _st59['snapshots'][_k]['picks'] = ['BIL', 'BNDX']
+    _st59['snapshots'][_k]['weights'] = {'BIL': 0.5, 'BNDX': 0.5}
+_next59 = [_st59['snapshots'][str(i)]['next_rebal_date'] for i in range(ex.N_SNAPS)]
+_sig59 = _signal()
+_sig59['stock']['defense_picks'] = ['BIL']
+_sig59['stock']['defense_weights'] = {'BIL': 1.0}
+orders, alerts, saved = run_cycle(_full59, json.loads(json.dumps(_st59)), _sig59)
+check("BNDX 를 판다", any(o[0] == 'sell' and o[1] == 'BNDX' for o in orders), str(orders))
+check("BNDX 를 사지 않는다", not any(o[0] == 'buy' and o[1] == 'BNDX' for o in orders), str(orders))
+check("저장된 스냅샷은 전부 BIL 100%",
+      saved is not None and all(v['weights'] == {'BIL': 1.0} for v in saved['snapshots'].values()),
+      str(saved and saved.get('snapshots')))
+check("앵커 시간표는 그대로",
+      saved is not None and [saved['snapshots'][str(i)]['next_rebal_date'] for i in range(ex.N_SNAPS)] == _next59,
+      str(saved and saved.get('snapshots')))
+check("다음 회차 상태에는 정리할 스냅샷이 없다",
+      saved is not None and ex.refill_retired_snaps(_sig59, json.loads(json.dumps(saved))) == [], '')
+
+# 옛 판본 대체 신호(PDBC 를 든 방어)는 스냅샷에 쓰지 않는다 — 계산이 실패한 날의 길.
+_old59 = _signal()
+_old59['stock']['defense_picks'] = ['IEF', 'GLD', 'PDBC']
+_old59['stock']['defense_weights'] = {'IEF': 0.3267, 'GLD': 0.3266, 'PDBC': 0.3267}
+check("옛 판본 신호는 유니버스 밖으로 잡힌다", ex._signal_outside_universe(_old59) == ['PDBC'],
+      str(ex._signal_outside_universe(_old59)))
+_st59b = json.loads(json.dumps(_st59))
+check("그 신호로는 다시 채우지 않는다", ex.refill_retired_snaps(_old59, _st59b) == []
+      and _st59b['snapshots']['0']['weights'] == {'BIL': 0.5, 'BNDX': 0.5}, str(_st59b['snapshots']['0']))
+
 print()
 if FAILED:
     print(f"❌ {len(FAILED)}건 실패: {FAILED}")

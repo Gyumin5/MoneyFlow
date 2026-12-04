@@ -85,6 +85,7 @@ def load_personal_funcs(state_file):
         'pd': pd, 'json': json, 'os': os,
         'CASH_ASSET': const(PSRC, 'CASH_ASSET', PERSONAL),
         'DEFENSIVE_STOCK_UNIVERSE': const(PSRC, 'DEFENSIVE_STOCK_UNIVERSE', PERSONAL),
+        'OFFENSIVE_STOCK_UNIVERSE': const(PSRC, 'OFFENSIVE_STOCK_UNIVERSE', PERSONAL),
         'STOCK_CANARY_MA_PERIOD': const(PSRC, 'STOCK_CANARY_MA_PERIOD', PERSONAL),
         'STOCK_CANARY_HYST': const(PSRC, 'STOCK_CANARY_HYST', PERSONAL),
         'SIGNAL_STATE_FILE': state_file,
@@ -222,10 +223,10 @@ def main():
     BASIS = {'basis': '2026-10-16', 'oldest': '2026-10-16', 'mixed': False,
              'lag_bd': 0, 'per_ticker': {'SPY': '2026-10-16'}}
     PREV = {
-        'offense_picks': ['GLD', 'PDBC', 'VNQ'],
-        'offense_weights': {'GLD': 0.327, 'PDBC': 0.327, 'VNQ': 0.327, 'Cash': 0.02},
-        'defense_picks': ['BIL', 'BNDX', 'GLD'],
-        'defense_weights': {'BIL': 0.327, 'BNDX': 0.327, 'GLD': 0.327, 'Cash': 0.02},
+        'offense_picks': ['GLD', 'SPY', 'VNQ'],
+        'offense_weights': {'GLD': 0.327, 'SPY': 0.327, 'VNQ': 0.327, 'Cash': 0.02},
+        'defense_picks': ['BIL', 'IEF', 'GLD'],
+        'defense_weights': {'BIL': 0.327, 'IEF': 0.327, 'GLD': 0.327, 'Cash': 0.02},
         'risk_on': True, 'computed_side': 'offense', 'stale_side': 'defense',
         'basis_date': '2025-04-23', 'basis_oldest': '2025-04-23',
         'basis_mixed': False, 'basis_lag_bd': 0,
@@ -249,6 +250,18 @@ def main():
     check('B2 성공(수비) — 오늘 수비 + 직전 공격 보존',
           b['defense_picks'] == TODAY_PICKS and b['offense_picks'] == PREV['offense_picks']
           and b['computed_side'] == 'defense' and b['risk_on'] is False, str(b))
+
+    # 2026-12-04 PDBC·BNDX 제외 — 옛 유니버스가 남긴 반대편 목록은 넘기지 않는다.
+    OLD = dict(PREV, offense_picks=['GLD', 'PDBC', 'VNQ'],
+               offense_weights={'GLD': 0.327, 'PDBC': 0.327, 'VNQ': 0.327, 'Cash': 0.02},
+               defense_picks=['BIL', 'BNDX', 'GLD'],
+               defense_weights={'BIL': 0.327, 'BNDX': 0.327, 'GLD': 0.327, 'Cash': 0.02})
+    b = build(OLD, ok_on, TODAY_PICKS, TODAY_W, NOW)
+    check('B2b 옛 방어 목록(BNDX)은 버리고 지금 방어 셋으로 둔다',
+          b['defense_picks'] == ['IEF', 'BIL', 'GLD'] and 'BNDX' not in b['defense_weights'], str(b))
+    b = build(OLD, {'compute_ok': True, 'risk_on': False, 'basis': BASIS}, TODAY_PICKS, TODAY_W, NOW)
+    check('B2c 옛 공격 목록(PDBC)은 비운다',
+          b['offense_picks'] == [] and b['offense_weights'] == {}, str(b))
 
     fail_meta = {'compute_ok': False, 'fail_reason': 'module_load_failed',
                  'risk_on': True, 'basis': BASIS}

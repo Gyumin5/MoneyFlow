@@ -457,6 +457,8 @@ cd /home/gmoh/mon/251229 && bash run_tests.sh
 - `strategies/cap_defend/recommend_personal.py` → `~/recommend_personal.py`
 - `trade/executor_coin.py` → `~/executor_coin.py`
 - `trade/executor_stock.py` → `~/executor_stock.py`
+- `strategies/cap_defend/stock_strategy_v25.py` → `~/stock_strategy_v25.py`
+- `trade/ops/check_params_drift.py` → `~/check_params_drift.py`
 - `trade/auto_trade_binance.py` → `~/auto_trade_binance.py`
 - `trade/coin_live_engine.py` → `~/coin_live_engine.py`
 - `trade/ops/serve.py` → `~/serve.py`

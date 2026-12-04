@@ -1580,6 +1580,30 @@ def refill_snaps_fresh(signal: dict, state: dict) -> bool:
     return changed
 
 
+def _stock_universe():
+    """지금 전략이 고를 수 있는 종목 전부(공격 ∪ 방어). 전략 모듈이 없으면 None."""
+    if stock_strat is None:
+        return None
+    return set(stock_strat.OFFENSIVE_STOCK_UNIVERSE) | set(stock_strat.DEFENSIVE_STOCK_UNIVERSE)
+
+
+def _signal_outside_universe(signal: dict) -> list:
+    """그날 신호(지금 레짐 쪽)에 유니버스 밖 종목이 있으면 그 종목들. 없거나 못 재면 [].
+
+    대체 신호(signal_state.json)는 옛 유니버스 판본이 만든 것일 수 있다. 그런 신호로
+    스냅샷을 쓰면 빠진 종목을 다시 사고, 다음 회차 정리가 또 발화한다(2026-12-04 리뷰
+    run-20261204T035534Z 1번).
+    """
+    allowed = _stock_universe()
+    if allowed is None:
+        return []
+    picks, weights = _signal_payload(signal)
+    names = set(picks or []) if isinstance(picks, list) else set()
+    if isinstance(weights, dict):
+        names |= {t for t, v in weights.items() if _as_float(v) > 0}
+    return sorted(t for t in names - allowed if t.lower() != 'cash')
+
+
 def refill_retired_snaps(signal: dict, state: dict) -> list:
     """지금 유니버스에 없는 종목을 든 스냅샷만 그날 신호로 다시 채운다. 다시 채운 스냅샷 번호 목록.
 
@@ -1588,9 +1612,9 @@ def refill_retired_snaps(signal: dict, state: dict) -> list:
     앵커 시간표(last/next_rebal_date)는 건드리지 않는다(드리프트 리필과 같다).
     신호가 온전하지 않거나 전략 모듈이 없으면 아무것도 안 한다(보유 유지).
     """
-    if stock_strat is None:
+    allowed = _stock_universe()
+    if allowed is None:
         return []
-    allowed = set(stock_strat.OFFENSIVE_STOCK_UNIVERSE) | set(stock_strat.DEFENSIVE_STOCK_UNIVERSE)
     snapshots = state.get('snapshots')
     if not isinstance(snapshots, dict):
         return []
@@ -1600,7 +1624,7 @@ def refill_retired_snaps(signal: dict, state: dict) -> list:
         w = snap.get('weights') if isinstance(snap, dict) else None
         if not isinstance(w, dict):
             continue
-        held = {t for t, v in w.items() if t != 'Cash' and _as_float(v) > 0}
+        held = {t for t, v in w.items() if t.lower() != 'cash' and _as_float(v) > 0}
         if held - allowed:
             stale.append((k, sorted(held - allowed)))
     if not stale:
@@ -1608,6 +1632,10 @@ def refill_retired_snaps(signal: dict, state: dict) -> list:
     picks, weights = _signal_payload(signal)
     if not _picks_weights_ok(picks, weights):
         log(f'  ⚠️ 유니버스 밖 종목이 남은 스냅샷이 있는데 신호가 온전하지 않다 — 이번엔 그대로 둔다 {stale}')
+        return []
+    bad = _signal_outside_universe(signal)
+    if bad:
+        log(f'  ⚠️ 유니버스 밖 종목이 남은 스냅샷이 있는데 신호에도 유니버스 밖 종목 {bad} — 이번엔 그대로 둔다 {stale}')
         return []
     for k, _gone in stale:
         snapshots[k]['picks'] = list(picks)
@@ -2754,7 +2782,10 @@ def run_once(dry_run=False):
     signal_source = 'v25_compute'
     if signal is None:
         fallback = load_json(SIGNAL_STATE_FILE)
-        if _signal_state_fresh(fallback):
+        _outside = _signal_outside_universe(fallback) if fallback else []
+        if _outside:
+            log(f'  ⚠️ fallback signal: 유니버스 밖 종목 {_outside} — 옛 판본 신호라 차단')
+        if not _outside and _signal_state_fresh(fallback):
             signal = fallback
             signal_source = 'signal_state.json'
             log('  ⚠️ V25 compute 실패 → signal_state.json fallback (fresh)')

@@ -390,6 +390,12 @@ def build_stock_signal_block(prev_stock, s_meta, s_picks, s_weights_all, now_str
         offense_picks, offense_weights = s_picks, s_weights_all
         defense_picks = prev_stock.get('defense_picks', ['IEF', 'BIL', 'GLD'])
         defense_weights = prev_stock.get('defense_weights', {})
+        # 옛 유니버스(PDBC·BNDX)가 남긴 방어 목록은 버린다(2026-12-04 리뷰 2번).
+        _def_ok = set(DEFENSIVE_STOCK_UNIVERSE)
+        if (not isinstance(defense_picks, list) or not set(defense_picks) <= _def_ok
+                or not isinstance(defense_weights, dict)
+                or not {t for t in defense_weights if t != 'Cash'} <= _def_ok):
+            defense_picks, defense_weights = ['IEF', 'BIL', 'GLD'], {}
         if not defense_weights and defense_picks:
             dw = (1.0 - 0.02) / len(defense_picks)
             defense_weights = {t: round(dw, 4) for t in defense_picks}
@@ -398,6 +404,12 @@ def build_stock_signal_block(prev_stock, s_meta, s_picks, s_weights_all, now_str
         defense_picks, defense_weights = s_picks, s_weights_all
         offense_picks = prev_stock.get('offense_picks', [])
         offense_weights = prev_stock.get('offense_weights', {})
+        # 옛 유니버스(PDBC)가 남긴 공격 목록은 비운다 — 지어내지 않는다(2026-12-04 리뷰 2번).
+        _off_ok = set(OFFENSIVE_STOCK_UNIVERSE)
+        if (not isinstance(offense_picks, list) or not set(offense_picks) <= _off_ok
+                or not isinstance(offense_weights, dict)
+                or not {t for t in offense_weights if t != 'Cash'} <= _off_ok):
+            offense_picks, offense_weights = [], {}
 
     blk = {
         'offense_picks': offense_picks,

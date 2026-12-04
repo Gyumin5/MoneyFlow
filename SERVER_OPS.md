@@ -16,6 +16,8 @@
 | 코인 executor | `trade/executor_coin.py` | `~/executor_coin.py` |
 | 코인 live engine | `trade/coin_live_engine.py` | `~/coin_live_engine.py` |
 | 주식 executor | `trade/executor_stock.py` | `~/executor_stock.py` |
+| 주식 전략 순수함수 (executor·recommend 둘이 import) | `strategies/cap_defend/stock_strategy_v25.py` | `~/stock_strategy_v25.py` |
+| params drift 점검 (09:15 정본 표 대조) | `trade/ops/check_params_drift.py` | `~/check_params_drift.py` |
 | 밤 조회 감시 (읽기 전용) | `trade/ops/balance_read_watch.py` | `~/balance_read_watch.py` |
 | 집 감시의 침묵 감시 (매매 경로 아님) | `trade/ops/parity_watch.py` | `~/parity_watch.py` |
 | 서버 경보 적기 (매매 경로 아님) | `trade/ops/server_alert_log.py` | `~/server_alert_log.py` |
