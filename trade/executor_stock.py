@@ -1580,6 +1580,44 @@ def refill_snaps_fresh(signal: dict, state: dict) -> bool:
     return changed
 
 
+def refill_retired_snaps(signal: dict, state: dict) -> list:
+    """지금 유니버스에 없는 종목을 든 스냅샷만 그날 신호로 다시 채운다. 다시 채운 스냅샷 번호 목록.
+
+    2026-12-04 유니버스에서 PDBC·BNDX 를 뺐다. 이걸 안 하면 빠진 종목이 그 스냅샷의 다음
+    앵커(최장 69일)까지 목표에 남아 계속 들고 간다 — 전략이 더는 고를 수 없는 종목이다.
+    앵커 시간표(last/next_rebal_date)는 건드리지 않는다(드리프트 리필과 같다).
+    신호가 온전하지 않거나 전략 모듈이 없으면 아무것도 안 한다(보유 유지).
+    """
+    if stock_strat is None:
+        return []
+    allowed = set(stock_strat.OFFENSIVE_STOCK_UNIVERSE) | set(stock_strat.DEFENSIVE_STOCK_UNIVERSE)
+    snapshots = state.get('snapshots')
+    if not isinstance(snapshots, dict):
+        return []
+    stale = []
+    for k in sorted(snapshots):
+        snap = snapshots.get(k)
+        w = snap.get('weights') if isinstance(snap, dict) else None
+        if not isinstance(w, dict):
+            continue
+        held = {t for t, v in w.items() if t != 'Cash' and _as_float(v) > 0}
+        if held - allowed:
+            stale.append((k, sorted(held - allowed)))
+    if not stale:
+        return []
+    picks, weights = _signal_payload(signal)
+    if not _picks_weights_ok(picks, weights):
+        log(f'  ⚠️ 유니버스 밖 종목이 남은 스냅샷이 있는데 신호가 온전하지 않다 — 이번엔 그대로 둔다 {stale}')
+        return []
+    for k, _gone in stale:
+        snapshots[k]['picks'] = list(picks)
+        snapshots[k]['weights'] = dict(weights)
+    state['rebalancing_needed'] = True
+    log(f'  🔁 유니버스 밖 종목 정리: ' + ', '.join(f'snap{k} {g}' for k, g in stale)
+        + f' → {list(picks)}')
+    return [k for k, _ in stale]
+
+
 # 평가 가격만 없어서 완료를 못 닫은 회차가 몇 번 연속인가. 이 수의 배수마다 다시 알린다.
 EVAL_BLOCK_ALERT_ROUNDS = 3
 
@@ -2884,6 +2922,9 @@ def run_once(dry_run=False):
         log('주식 executor 완료 (스냅샷 결함)')
         return
 
+    # 3.6 유니버스에서 빠진 종목을 든 스냅샷은 그날 신호로 다시 채운다(2026-12-04 PDBC·BNDX 제외).
+    _retired = refill_retired_snaps(signal, state)
+
     # 4. 앵커 체크
     _anchors_fired = check_anchors(signal, state)
 
@@ -2903,7 +2944,7 @@ def run_once(dry_run=False):
     # 실제 발화를 따로 센다. 같은 비중으로 갈아타면 합산 목표 키가 안 바뀌어서 키
     # 대조만으로는 "목표 그대로" 로 읽히는데, 그 회차의 드리프트 리필은 앵커가 갈
     # 스냅샷 말고 나머지까지 덮는다(열한째 토론 4번).
-    _target_changed = (bool(_flipped) or bool(_anchors_fired)
+    _target_changed = (bool(_flipped) or bool(_anchors_fired) or bool(_retired)
                        or (_target_key_now != _target_key_pre))
     _eval_pending = state.get('eval_pending')
     if _eval_pending and state.get('rebalancing_needed', False):

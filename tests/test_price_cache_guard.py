@@ -49,8 +49,8 @@ PERSONAL = os.path.join(ROOT, 'strategies', 'cap_defend', 'recommend_personal.py
 SHARED = ['_atomic_tmp', '_save_csv_atomic', '_save_json_atomic',
           '_cache_problem', 'load_price', 'require_stock_prices']
 
-OFFENSE = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'PDBC', 'VNQ']
-DEFENSE = ['IEF', 'BIL', 'BNDX', 'GLD', 'PDBC']
+OFFENSE = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'VNQ']
+DEFENSE = ['IEF', 'BIL', 'GLD']
 CANARY = ['EEM']
 
 FAILED = []

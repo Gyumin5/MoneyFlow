@@ -172,8 +172,8 @@ refill v2 는 drift 0.10 에서 앵커 전용과 사실상 동일하다(2026-06-
 
 | 항목 | 값 |
 |---|---|
-| 유니버스 | R7 = SPY, QQQ, VEA, EEM, GLD, PDBC, VNQ |
-| 방어자산 | IEF, BIL, BNDX, GLD, PDBC |
+| 유니버스 | R6 = SPY, QQQ, VEA, EEM, GLD, VNQ (2026-12-04 PDBC 제외) |
+| 방어자산 | IEF, BIL, GLD (2026-12-04 BNDX·PDBC 제외. 빠진 종목을 든 스냅샷은 그날 신호로 다시 채운다 — executor_stock.refill_retired_snaps) |
 | 카나리 | EEM SMA200 ±0.5% dead-zone |
 | 선정 | Z-score(가중Mom + Sharpe126) 랭킹 → 3-mom(30/72/230) 필터 → Top3 cap 1/3 + Cash |
 | 가중Mom | 0.5×ret63 + 0.3×ret126 + 0.2×ret252 (함수명이 아니라 이 정의가 정본) |

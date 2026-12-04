@@ -17,7 +17,7 @@ UNIVERSE_FILE = ROOT / "data" / "historical_universe.json"
 
 
 SPOT_TICKERS = ["BTC-USD", "ETH-USD", "XRP-USD", "SOL-USD", "AVAX-USD"]
-STOCK_TICKERS = ["SPY", "QQQ", "EEM", "GLD", "PDBC", "VEA"]
+STOCK_TICKERS = ["SPY", "QQQ", "EEM", "GLD", "VEA", "VNQ"]
 FUTURES_SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "AVAXUSDT", "TRXUSDT"]
 
 

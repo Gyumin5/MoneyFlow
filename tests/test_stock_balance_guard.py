@@ -42,7 +42,7 @@ STOCK_KRW = 349298529.0      # 결제기준 해외주식 평가
 KRW_CASH = 27462767.0        # 원화 예수금(출금가능)
 FRCR_CASH = 26119337.0       # 외화 예수금 KRW 환산 (<금액>)
 USTL_BUY = 23567892.0        # 미결제 매수대금 (어제 산 541주)
-LIVE_BIL, LIVE_PDBC = 140514.40, 140960.82   # live 평가 (USD)
+LIVE_BIL, LIVE_IEF = 140514.40, 140960.82   # live 평가 (USD)
 
 
 def check(name, cond, detail=''):
@@ -57,7 +57,7 @@ def ok_balance():
     return {'rt_cd': '0', 'output1': [
         {'ovrs_pdno': 'BIL', 'ovrs_cblc_qty': '1534', 'ovrs_stck_evlu_amt': str(LIVE_BIL),
          'now_pric2': '91.60'},
-        {'ovrs_pdno': 'PDBC', 'ovrs_cblc_qty': '7041', 'ovrs_stck_evlu_amt': str(LIVE_PDBC),
+        {'ovrs_pdno': 'IEF', 'ovrs_cblc_qty': '7041', 'ovrs_stck_evlu_amt': str(LIVE_IEF),
          'now_pric2': '20.02'},
     ]}
 
@@ -154,7 +154,7 @@ FULL = {'TTTS3012R': ok_balance(), 'CTRP6504R': ok_present(),
 
 print("[1] 정상 응답 — 총자산이 앱의 계좌 총자산과 같다 (미결제 매수만큼 깎이지 않는다)")
 holdings, total_usd, exrt = with_api(FULL, lambda api: api.get_balance())
-check("보유 수량", holdings == {'BIL': 1534, 'PDBC': 7041}, str(holdings))
+check("보유 수량", holdings == {'BIL': 1534, 'IEF': 7041}, str(holdings))
 check("환율 1324.6", abs(exrt - FX) < 1e-9, str(exrt))
 check("총자산 = tot_asst_amt / 환율", abs(total_usd - TOT_KRW / FX) < 1e-6,
       f'{total_usd:,.2f} vs {TOT_KRW / FX:,.2f}')
@@ -300,7 +300,7 @@ class RealBalanceAPI(ex.KISAPI):
     def get_current_price(self, ticker, fresh_only=False):
         # fresh_only 는 완료 평가가 쓰는 칸이다. 가짜가 이 인자를 안 받으면 진짜
         # 구현에 그 칸이 있는지 없는지를 시험이 가려 버린다.
-        return {'BIL': 91.60, 'PDBC': 20.02}.get(ticker, 100.0)
+        return {'BIL': 91.60, 'IEF': 20.02}.get(ticker, 100.0)
 
     def ensure_auth(self) -> None:
         # 이 가짜는 주문을 가로채므로 토큰이 필요 없다. 인증 실패·지연 자체를 재는
@@ -377,16 +377,16 @@ def _signal():
     return {'stock': {'risk_on': False,
                       'offense_picks': ['SPY', 'QQQ', 'VEA'],
                       'offense_weights': {'SPY': 1 / 3, 'QQQ': 1 / 3, 'VEA': 1 / 3},
-                      'defense_picks': ['BIL', 'PDBC'],
-                      'defense_weights': {'BIL': 0.5, 'PDBC': 0.5}},
+                      'defense_picks': ['BIL', 'IEF'],
+                      'defense_weights': {'BIL': 0.5, 'IEF': 0.5}},
             'meta': {'strategy_version': 'V25', 'updated_at': stamp, 'canary': {}}}
 
 
 def _state(today=_dt.date(2026, 10, 21)):
     G, P = ex.SNAP_STAGGER_DAYS, ex.SNAP_PERIOD_DAYS
     return {'prev_risk_on': False,
-            'snapshots': {str(i): {'picks': ['BIL', 'PDBC'],
-                                   'weights': {'BIL': 0.5, 'PDBC': 0.5},
+            'snapshots': {str(i): {'picks': ['BIL', 'IEF'],
+                                   'weights': {'BIL': 0.5, 'IEF': 0.5},
                                    'last_rebal_date': (today - _dt.timedelta(days=P)).isoformat(),
                                    'next_rebal_date': (today + _dt.timedelta(days=30 + i * G)).isoformat()}
                           for i in range(ex.N_SNAPS)}}
@@ -637,7 +637,7 @@ check("완료로 안 본다", saved is not None and saved.get('rebalancing_neede
 _st = _state()
 _st['rebalancing_needed'] = True
 # 6번째 호출부터 늙는다 — 첫 매수(BIL)는 검사와 전송 경계를 둘 다 통과해 나가고,
-# 둘째(PDBC)는 자기 검사에서 막힌다. 주문 하나가 시계를 둘 먹는다(검사 + 전송 직전).
+# 둘째(IEF)는 자기 검사에서 막힌다. 주문 하나가 시계를 둘 먹는다(검사 + 전송 직전).
 orders, alerts, saved = run_cycle(FULL, _st, _signal(), clock=step_clock(5, 100.0))
 _buys = [o for o in orders if o[0] == 'buy']
 check("첫 주문만 나간다", len(_buys) == 1, str(orders))
@@ -933,7 +933,7 @@ print("\n[31] 매도가 안 끝났거나 살 수 있는 양을 모르면 사지 
 
 
 def _state_bil_only():
-    """목표가 BIL 하나인 상태 — 보유 PDBC 는 전량매도, BIL 은 매수가 된다.
+    """목표가 BIL 하나인 상태 — 보유 IEF 는 전량매도, BIL 은 매수가 된다.
 
     목표는 신호가 아니라 스냅샷에서 나온다. 신호만 바꾸면 앵커일이 아닌 회차에서는
     목표가 그대로라 매도가 안 생긴다.
@@ -1014,7 +1014,7 @@ check("잔고에 안 비쳤다고 알린다",
 check("완료로 안 닫는다", saved is not None and saved.get('rebalancing_needed') is True, str(saved))
 
 print("\n[34] 목표 밖 보유가 남으면 완료가 아니다")
-# 목표는 BIL 하나인데 PDBC 를 그대로 들고 있다. 목표 안쪽만 보면 BIL 비중만 재서
+# 목표는 BIL 하나인데 IEF 를 그대로 들고 있다. 목표 안쪽만 보면 BIL 비중만 재서
 # "달성" 으로 닫히는 자리다.
 _st = _state_bil_only()
 _st['rebalancing_needed'] = True
@@ -1210,12 +1210,12 @@ def _bal_page(rows, nk='', fk='', tr_cont=None):
 
 _ROW_BIL = {'ovrs_pdno': 'BIL', 'ovrs_cblc_qty': '1534',
             'ovrs_stck_evlu_amt': str(LIVE_BIL), 'now_pric2': '91.60'}
-_ROW_PDBC = {'ovrs_pdno': 'PDBC', 'ovrs_cblc_qty': '7041',
-             'ovrs_stck_evlu_amt': str(LIVE_PDBC), 'now_pric2': '20.02'}
-_TWO_PAGE = [_bal_page([_ROW_BIL], nk='BALNK1', fk='BALFK1'), _bal_page([_ROW_PDBC])]
+_ROW_IEF = {'ovrs_pdno': 'IEF', 'ovrs_cblc_qty': '7041',
+             'ovrs_stck_evlu_amt': str(LIVE_IEF), 'now_pric2': '20.02'}
+_TWO_PAGE = [_bal_page([_ROW_BIL], nk='BALNK1', fk='BALFK1'), _bal_page([_ROW_IEF])]
 
 holdings, _t41, _x41 = with_api(dict(FULL, TTTS3012R=_TWO_PAGE), lambda api: api.get_balance())
-check("둘째 쪽 보유도 읽는다", holdings == {'BIL': 1534, 'PDBC': 7041}, str(holdings))
+check("둘째 쪽 보유도 읽는다", holdings == {'BIL': 1534, 'IEF': 7041}, str(holdings))
 
 _asked41 = []
 
@@ -1246,7 +1246,7 @@ check("다 읽으면 이미 들고 있는 종목을 또 사지 않는다", order
 for _name, _pages in (
         ('"더 있다" 면서 커서가 없다', [_bal_page([_ROW_BIL], nk='', tr_cont='F')]),
         ('연속 표시를 모르겠다', [_bal_page([_ROW_BIL], nk='', tr_cont='')]),
-        ('커서가 그대로다', [_bal_page([_ROW_BIL], nk='SAME'), _bal_page([_ROW_PDBC], nk='SAME')]),
+        ('커서가 그대로다', [_bal_page([_ROW_BIL], nk='SAME'), _bal_page([_ROW_IEF], nk='SAME')]),
         ('둘째 쪽 조회가 실패한다', [_bal_page([_ROW_BIL], nk='NK1'), {}]),
         ('수량이 음수다', [_bal_page([dict(_ROW_BIL, ovrs_cblc_qty='-5')])]),
         ('수량이 소수다', [_bal_page([dict(_ROW_BIL, ovrs_cblc_qty='2.5')])])):
@@ -1563,7 +1563,7 @@ try:
     check("평가 보류 회차에도 드리프트 판정을 본다",
           ex._drift_gate_open(_gate, _KEY47) is True, str(_gate.get('eval_pending')))
     check("그때와 목표가 다르면 안 본다",
-          ex._drift_gate_open(_gate, 'BIL:0.5|PDBC:0.5') is False, str(_gate.get('eval_pending')))
+          ex._drift_gate_open(_gate, 'BIL:0.5|IEF:0.5') is False, str(_gate.get('eval_pending')))
     check("이번 회차에 목표가 바뀌었으면 안 본다",
           ex._drift_gate_open(_gate, _KEY47, target_changed=True) is False,
           str(_gate.get('eval_pending')))
@@ -1920,10 +1920,10 @@ class _DriftBal(RealBalanceAPI):
 
     def get_balance(self):
         COUNTS['get_balance'] = COUNTS.get('get_balance', 0) + 1
-        return {'PDBC': 40}, 1000.0, FX
+        return {'IEF': 40}, 1000.0, FX
 
     def get_current_price(self, ticker, fresh_only=False):
-        return 20.0 if ticker == 'PDBC' else 92.10
+        return 20.0 if ticker == 'IEF' else 92.10
 
 
 def _pending48(target_key='BIL:1.0', drift_ok=True, rounds=1):
@@ -1997,10 +1997,10 @@ class _PostBalFails(RealBalanceAPI):
         COUNTS['get_balance'] = COUNTS.get('get_balance', 0) + 1
         if COUNTS['get_balance'] >= 2:
             raise ex.BalanceUnavailable('주문 뒤 조회 실패')
-        return {'PDBC': 40}, 1000.0, FX
+        return {'IEF': 40}, 1000.0, FX
 
     def get_current_price(self, ticker, fresh_only=False):
-        return 20.0 if ticker == 'PDBC' else 92.10
+        return 20.0 if ticker == 'IEF' else 92.10
 
 
 _st49a = _state_bil_only()
@@ -2261,12 +2261,12 @@ def _blocked_cycle(state_obj, signal=None, table=None, clock=None):
 
 
 # 평가 가격만 없는 보유(now_pric2 가 비었다). 수량은 그대로고 매매할 것도 없다.
-def _bal_noprice(bil='1534', pdbc='7041', px_bil='', px_pdbc=''):
+def _bal_noprice(bil='1534', ief='7041', px_bil='', px_ief=''):
     return {'rt_cd': '0', 'output1': [
         {'ovrs_pdno': 'BIL', 'ovrs_cblc_qty': bil, 'ovrs_stck_evlu_amt': str(LIVE_BIL),
          'now_pric2': px_bil},
-        {'ovrs_pdno': 'PDBC', 'ovrs_cblc_qty': pdbc, 'ovrs_stck_evlu_amt': str(LIVE_PDBC),
-         'now_pric2': px_pdbc},
+        {'ovrs_pdno': 'IEF', 'ovrs_cblc_qty': ief, 'ovrs_stck_evlu_amt': str(LIVE_IEF),
+         'now_pric2': px_ief},
     ]}
 
 
@@ -2356,26 +2356,26 @@ def _delta(api, target, **kw):
 
 # 주문용 가격은 멀쩡하고 평가 시점 가격만 없는 회차를 만든다. 총자산 100,000 에
 # BIL 930주×100 = 93,000 이면 실효 목표(1.0×(1-0.07))와 같아 매매가 안 난다.
-_ORDER_PX = {'BIL': 100.0, 'PDBC': 20.0}
+_ORDER_PX = {'BIL': 100.0, 'IEF': 20.0}
 
 # 매도 접수 뒤 보유가 안 줄었다(미반영) + 그 종목 평가 가격 없음 → 자격 없음.
-_api1 = _LedgerAPI({'BIL': 830, 'PDBC': 500}, {'BIL': 930, 'PDBC': 500},
+_api1 = _LedgerAPI({'BIL': 830, 'IEF': 500}, {'BIL': 930, 'IEF': 500},
                    price=_ORDER_PX, eval_price={'BIL': 100.0})
 _r1, _ep1 = _delta(_api1, {'BIL': 1.0})
-check("목표 밖 종목을 실제로 판다", ('sell', 'PDBC', 500) in _api1.sent, str(_api1.sent))
+check("목표 밖 종목을 실제로 판다", ('sell', 'IEF', 500) in _api1.sent, str(_api1.sent))
 check("매도 미반영 + 값 결측이면 완료로 안 본다", _r1.get('completed') is not True,
       str(_r1.get('completed')))
 check("그 회차는 드리프트 자격을 못 받는다", _ep1.get('drift_ok') is not True, str(_ep1))
 
 # 이번 회차에 매매한 종목은 수량이 맞아도 값을 못 매기면 증명이 안 된다(열두째 2번).
 # 반을 팔고 반을 사서 둘 다 기대대로 체결된 회차다 — 장부 대조만으로는 통과한다.
-# PDBC 는 주문 뒤에도 보유가 남아 평가 대상이고, 그 값만 못 매긴다.
-_api3 = _LedgerAPI({'BIL': 830, 'PDBC': 500}, {'BIL': 465, 'PDBC': 2325},
+# IEF 는 주문 뒤에도 보유가 남아 평가 대상이고, 그 값만 못 매긴다.
+_api3 = _LedgerAPI({'BIL': 830, 'IEF': 500}, {'BIL': 465, 'IEF': 2325},
                    price=_ORDER_PX, eval_price={'BIL': 100.0},
-                   mid={'BIL': 465, 'PDBC': 500})
-_r3, _ep3 = _delta(_api3, {'BIL': 0.5, 'PDBC': 0.5})
+                   mid={'BIL': 465, 'IEF': 500})
+_r3, _ep3 = _delta(_api3, {'BIL': 0.5, 'IEF': 0.5})
 check("그 회차가 실제로 매매했다",
-      any(t == 'PDBC' for _s, t, _q in _api3.sent), str(_api3.sent))
+      any(t == 'IEF' for _s, t, _q in _api3.sent), str(_api3.sent))
 check("매매한 종목은 수량이 맞아도 값이 없으면 자격을 안 준다",
       _ep3.get('drift_ok') is not True, str(_ep3))
 
@@ -2471,7 +2471,7 @@ class _UnknownAPI(_LedgerAPI):
 
 
 _trace56 = []
-_api56 = _UnknownAPI({'BIL': 830, 'PDBC': 500}, {'BIL': 830, 'PDBC': 500},
+_api56 = _UnknownAPI({'BIL': 830, 'IEF': 500}, {'BIL': 830, 'IEF': 500},
                      price=_ORDER_PX, eval_price=_ORDER_PX)
 _st56 = {}
 _api56.sent = _trace56  # 주문과 저장을 한 줄에 섞어 순서를 본다
@@ -2500,7 +2500,7 @@ check("의도를 디스크에 남긴 뒤에 주문을 보낸다",
 _mark56 = _st56.get('inflight_order') or {}
 check("표식이 어느 주문인지 적는다",
       (_mark56.get('side'), _mark56.get('ticker'), _mark56.get('qty'),
-       _mark56.get('qty_before')) == ('sell', 'PDBC', 500, 500), str(_mark56))
+       _mark56.get('qty_before')) == ('sell', 'IEF', 500, 500), str(_mark56))
 
 # 프로세스가 죽었다 다시 떠도 표식이 살아 있어야 한다 — 상태파일을 거쳐 되읽는다.
 _st56r = json.loads(json.dumps(_st56))
@@ -2509,19 +2509,19 @@ check("표식이 상태파일 왕복을 견딘다", isinstance(_st56r.get('infli
 
 # 가. 접수 안 됨 — 보유가 그대로다. (회차 시작의 미체결 확정이 통과했을 때만 선다)
 _stA = json.loads(json.dumps(_st56))
-_okA, _whyA = ex.resolve_inflight(_stA, {'BIL': 830, 'PDBC': 500})
+_okA, _whyA = ex.resolve_inflight(_stA, {'BIL': 830, 'IEF': 500})
 check("보유가 그대로면 미접수로 닫고 진행한다", _okA is True and '접수되지 않았' in _whyA, _whyA)
 check("닫은 뒤 표식을 지운다", 'inflight_order' not in _stA, str(_stA))
 
 # 나. 체결됨 — 보유가 기대대로 줄었다.
 _stB = json.loads(json.dumps(_st56))
-_okB, _whyB = ex.resolve_inflight(_stB, {'BIL': 830, 'PDBC': 0})
+_okB, _whyB = ex.resolve_inflight(_stB, {'BIL': 830, 'IEF': 0})
 check("보유가 기대대로면 체결로 닫고 진행한다", _okB is True and '체결' in _whyB, _whyB)
 check("체결로 닫은 뒤 표식을 지운다", 'inflight_order' not in _stB, str(_stB))
 
 # 다. 반례 본체 — 부분 체결이라 둘 중 어느 쪽도 아니다. 다시 보내면 두 번 체결된다.
 _stC = json.loads(json.dumps(_st56))
-_okC, _whyC = ex.resolve_inflight(_stC, {'BIL': 830, 'PDBC': 300})
+_okC, _whyC = ex.resolve_inflight(_stC, {'BIL': 830, 'IEF': 300})
 check("부분 체결이면 이번 회차 주문을 막는다", _okC is False, _whyC)
 check("막은 회차는 표식을 지우지 않는다",
       isinstance(_stC.get('inflight_order'), dict), str(_stC))
@@ -2529,16 +2529,16 @@ check("막은 회차는 표식을 지우지 않는다",
 # 라. 보유수량이 숫자가 아니면 가릴 수 없다 — 막는다.
 _stD = json.loads(json.dumps(_st56))
 check("보유수량을 못 읽으면 막는다",
-      ex.resolve_inflight(_stD, {'PDBC': None})[0] is False, '')
+      ex.resolve_inflight(_stD, {'IEF': None})[0] is False, '')
 
 # 마. [양성] 표식이 없으면 그대로 진행한다.
 check("표식이 없으면 막지 않는다", ex.resolve_inflight({}, {'BIL': 1})[0] is True, '')
 
 # 바. [양성] 정상 응답 회차는 표식을 남기지 않는다.
 _trace56b = []
-_api56b = _LedgerAPI({'BIL': 830, 'PDBC': 500}, {'BIL': 930, 'PDBC': 0},
+_api56b = _LedgerAPI({'BIL': 830, 'IEF': 500}, {'BIL': 930, 'IEF': 0},
                      price=_ORDER_PX, eval_price=_ORDER_PX,
-                     mid={'BIL': 830, 'PDBC': 0})
+                     mid={'BIL': 830, 'IEF': 0})
 _st56b = {}
 _r56b, _st56b = _delta_full(_api56b, {'BIL': 1.0}, st=_st56b,
                             persist=lambda: _trace56b.append(
@@ -2558,22 +2558,22 @@ check("[양성] 그래도 전송 때마다 표식을 남겼다 지웠다",
 # ─────────────────────────────────────────────────────────────────────────
 
 # 총자산 100,000, 실효 목표 93,000. BIL 50% = 46,500 인데 보유 465주×100 = 46,500 (딱 맞음).
-# PDBC 50% = 46,500 인데 보유 15주×3,000 = 45,000 → 모자란 1,500 이 한 주(3,000)에 못 미쳐
+# IEF 50% = 46,500 인데 보유 15주×3,000 = 45,000 → 모자란 1,500 이 한 주(3,000)에 못 미쳐
 # 주문이 안 난다. 편차 1.5% 는 허용오차 1% 를 넘는다.
-_TRUNC_PX = {'BIL': 100.0, 'PDBC': 3000.0}
-_api57 = _LedgerAPI({'BIL': 465, 'PDBC': 15}, {'BIL': 465, 'PDBC': 15},
+_TRUNC_PX = {'BIL': 100.0, 'IEF': 3000.0}
+_api57 = _LedgerAPI({'BIL': 465, 'IEF': 15}, {'BIL': 465, 'IEF': 15},
                     price=_TRUNC_PX, eval_price={'BIL': 100.0})
-_r57, _ep57 = _delta(_api57, {'BIL': 0.5, 'PDBC': 0.5})
+_r57, _ep57 = _delta(_api57, {'BIL': 0.5, 'IEF': 0.5})
 check("절삭 회차는 주문이 안 난다", _api57.sent == [], str(_api57.sent))
 check("절삭으로 남은 편차는 다음 회차 종목 교체를 안 연다",
       _ep57.get('drift_ok') is not True, str(_ep57))
 
 # [양성] 같은 자리에서 편차가 허용오차 안이면 자격을 그대로 받는다.
-# PDBC 46,000 (보유 46주×1,000) → 모자란 500 은 0.5% 라 허용오차 안이다.
-_FINE_PX = {'BIL': 100.0, 'PDBC': 1000.0}
-_api57b = _LedgerAPI({'BIL': 465, 'PDBC': 46}, {'BIL': 465, 'PDBC': 46},
+# IEF 46,000 (보유 46주×1,000) → 모자란 500 은 0.5% 라 허용오차 안이다.
+_FINE_PX = {'BIL': 100.0, 'IEF': 1000.0}
+_api57b = _LedgerAPI({'BIL': 465, 'IEF': 46}, {'BIL': 465, 'IEF': 46},
                      price=_FINE_PX, eval_price={'BIL': 100.0})
-_r57b, _ep57b = _delta(_api57b, {'BIL': 0.5, 'PDBC': 0.5})
+_r57b, _ep57b = _delta(_api57b, {'BIL': 0.5, 'IEF': 0.5})
 check("[양성] 절삭 편차가 허용오차 안이면 주문도 없다", _api57b.sent == [], str(_api57b.sent))
 check("[양성] 그 회차는 자격을 받는다", _ep57b.get('drift_ok') is True, str(_ep57b))
 
@@ -2594,7 +2594,7 @@ _KEY58 = ex._target_key(_TGT58)
 def _prev_credit58():
     """지난 회차가 "값만 못 매겼고 목표엔 닿았다" 로 닫힌 상태."""
     return {'eval_pending': {
-        'tickers': ['PDBC'], 'reason': '평가 시점 가격을 못 받았다', 'rounds': 1,
+        'tickers': ['IEF'], 'reason': '평가 시점 가격을 못 받았다', 'rounds': 1,
         'first': '2026-10-29T23:35:00', 'last': '2026-10-29T23:35:00',
         'max_diff_known': 0.0, 'drift_ok': True, 'target_key': _KEY58,
     }, 'rebalancing_needed': True}
@@ -2606,9 +2606,9 @@ check("[전제] 지난 회차 자격은 같은 목표에서 문을 연다",
       ex._drift_gate_open(_prev_credit58(), target_key=_KEY58, target_changed=False) is True)
 
 _snaps58 = []
-_api58 = _LedgerAPI({'BIL': 830, 'PDBC': 500}, {'BIL': 930, 'PDBC': 0},
+_api58 = _LedgerAPI({'BIL': 830, 'IEF': 500}, {'BIL': 930, 'IEF': 0},
                     price=_ORDER_PX, eval_price=_ORDER_PX,
-                    mid={'BIL': 830, 'PDBC': 0})
+                    mid={'BIL': 830, 'IEF': 0})
 _st58 = _prev_credit58()
 _r58, _st58 = _delta_full(_api58, _TGT58, st=_st58,
                           persist=lambda: _snaps58.append(json.loads(json.dumps(_st58))))

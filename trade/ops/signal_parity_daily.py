@@ -87,6 +87,11 @@ BT_FUT_PARAMS = dict(
 _STK = _CANON['stock']['strategy']
 BT_STOCK_MOM = (_STK['MOM_SHORT'], _STK['MOM_MID'], _STK['MOM_LONG'])
 BT_STOCK_SHARPE_LB = _STK['SHARPE_LB']
+# 종목 목록도 같은 표에서 가져와 채택 백테스트 모듈에 넣는다. 그 모듈은 옛 7종(PDBC 포함)을
+# 상수로 들고 있어서, 2026-12-04 유니버스 변경(PDBC·BNDX 제외) 뒤에도 그대로 두면 대조가
+# 옛 종목군으로 돈다.
+BT_STOCK_OFF = tuple(_STK['OFFENSIVE_STOCK_UNIVERSE'])
+BT_STOCK_DEF = tuple(_STK['DEFENSIVE_STOCK_UNIVERSE'])
 
 # 방어 국면 비중식은 균등(1/n)으로 본다. 2026-09-25 판정이 "라이브(균등)를 그대로 두고
 # 다음 주식 백테스트를 균등 기본으로 돌린다" 였다(history.md). cap 1/3+현금으로 보면
@@ -561,7 +566,7 @@ def _norm_risky(weights: dict) -> dict:
     return out
 
 
-STOCK_TICKERS = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'PDBC', 'VNQ', 'IEF', 'BIL', 'BNDX']
+STOCK_TICKERS = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'VNQ', 'IEF', 'BIL']
 
 # 검사가 "무엇을 보고 무엇을 뺐나" 를 적어 두는 자리. 영수증에 그대로 실린다 —
 # rc 0 하나만 남기면 비교 범위가 조용히 줄어든 날과 멀쩡한 날이 구분되지 않는다.
@@ -719,10 +724,9 @@ def _stock_prices():
     """주식 가격 시계열. 채택 백테스트와 같은 로더를 쓴다."""
     import pandas as pd
 
-    from bt_stock_coin_v3 import DEF_TICKERS, OFF_R7
     from stock_engine import load_prices
 
-    tickers = sorted(set(OFF_R7) | set(DEF_TICKERS))
+    tickers = sorted(set(BT_STOCK_OFF) | set(BT_STOCK_DEF))
     pdf = pd.DataFrame(load_prices(tickers, start='2005-01-01'))
     pdf = pdf[~pdf.index.duplicated(keep='first')].sort_index()
     idx = pd.DatetimeIndex(pdf.index)
@@ -732,7 +736,12 @@ def _stock_prices():
 
 def _stock_bt(pdf, sig_ts, mom=None):
     """채택 백테스트 쪽의 그 날 선정. 스냅·드리프트·체결은 안 본다 (선정만 대조한다)."""
+    import bt_stock_coin_v3
     from bt_stock_coin_v3 import precompute
+    bt_stock_coin_v3.OFF_R7 = BT_STOCK_OFF
+    bt_stock_coin_v3.DEF_TICKERS = BT_STOCK_DEF
+    import bt_stock_single_snap
+    bt_stock_single_snap.DEF_TICKERS = BT_STOCK_DEF
     from bt_stock_mom3 import fresh_pick_3mom
     from bt_stock_single_snap import picks_to_target, select_off
 
@@ -830,10 +839,10 @@ def stock_victims(pool, held, available):
     """양성 대조에서 부풀릴 종목 순서. 순수 함수 — 시험에서 그대로 부른다.
 
     EEM 은 뺀다. 카나리 종목이라 흔들면 국면 자체가 뒤집혀서, 불일치가 나도 그건 목표가
-    달라져서가 아니다. 국채·단기채(IEF·BIL·BNDX)를 앞에 세우는 것은 GLD·PDBC 가
+    달라져서가 아니다. 국채·단기채(IEF·BIL)를 앞에 세우는 것은 GLD 가
     공격·방어 유니버스에 둘 다 들어 있어 흔들면 두 국면이 같이 움직이기 때문이다.
     """
-    first = ('IEF', 'BIL', 'BNDX')
+    first = ('IEF', 'BIL')
     cand = [t for t in pool if t not in held and t in available and t != 'EEM']
     return [t for t in first if t in cand] + [t for t in cand if t not in first]
 
@@ -861,7 +870,7 @@ def self_check_stock(pdf, live: dict, sig_ts, bt: dict):
     """
     import numpy as np
 
-    from bt_stock_coin_v3 import DEF_TICKERS, OFF_R7
+    OFF_R7, DEF_TICKERS = BT_STOCK_OFF, BT_STOCK_DEF
 
     if live['computed_side'] == 'offense':
         pool, held, what, key = OFF_R7, set(live['off_w']), '공격', 'off_w'

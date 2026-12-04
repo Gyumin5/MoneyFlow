@@ -68,8 +68,8 @@ CANONICAL = {
             SHARPE_LB=126, MOM12M_DAYS=252,
             STOCK_CANARY_TICKER='EEM', STOCK_CANARY_MA_PERIOD=200,
             STOCK_CANARY_HYST=0.005,
-            OFFENSIVE_STOCK_UNIVERSE=['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'PDBC', 'VNQ'],
-            DEFENSIVE_STOCK_UNIVERSE=['IEF', 'BIL', 'BNDX', 'GLD', 'PDBC'],
+            OFFENSIVE_STOCK_UNIVERSE=['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'VNQ'],
+            DEFENSIVE_STOCK_UNIVERSE=['IEF', 'BIL', 'GLD'],
         ),
     },
 }

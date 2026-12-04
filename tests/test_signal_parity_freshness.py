@@ -244,7 +244,7 @@ print("\n[12c] 양성 대조에서 부풀릴 종목 — 카나리 종목은 흔�
 _av = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'PDBC', 'VNQ', 'IEF', 'BIL', 'BNDX']
 v = sp.stock_victims(['IEF', 'BIL', 'BNDX', 'GLD', 'PDBC'], {'PDBC', 'BIL'}, _av)
 check("들고 있는 종목은 빠진다", 'PDBC' not in v and 'BIL' not in v, v)
-check("국채·단기채가 앞에 온다", v[0] in ('IEF', 'BNDX'), v)
+check("국채·단기채가 앞에 온다", v[0] == 'IEF', v)
 v = sp.stock_victims(['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'PDBC', 'VNQ'], {'PDBC'}, _av)
 check("EEM 은 후보에서 빠진다", 'EEM' not in v, v)
 check("가격이 없는 종목도 빠진다",

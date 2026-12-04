@@ -5,7 +5,7 @@ Cap Defend V25 Recommendation Script
 주식 V25 (2026-05-29 도입). 코인 현물은 V24 유지.
 
 Stock V25 (snap-based 3-tranche stagger sd=69, stagger=23):
-  - Universe R7 = SPY, QQQ, VEA, EEM, GLD, PDBC, VNQ
+  - Universe R6 = SPY, QQQ, VEA, EEM, GLD, VNQ
   - 카나리 EEM > SMA200 (0.5% hysteresis)
   - 선정 Z-score(가중 Mom + Sharpe126) 랭킹 → 3-mom(30/72/230) 필터 → cap 1/3 + Cash
   - signal 생성은 recommend_personal.py 단계, executor 가 snap-based 3-tranche stagger 적용.
@@ -257,7 +257,7 @@ def require_stock_prices(prices):
     """주식 전략 입력이 온전한지 본다. 온전하면 None, 아니면 사유 한 줄.
 
     보는 것은 선정 결과가 아니라 입력 집합이다 — 뽑힌 종목 수로 판정하지 않는다.
-    PDBC·SPY 둘만 뽑히는 것은 정상일 수 있다. 상장폐지·티커 변경은 입력 정의가 바뀐
+    GLD·SPY 둘만 뽑히는 것은 정상일 수 있다. 상장폐지·티커 변경은 입력 정의가 바뀐
     사건이므로 그때는 코드의 목록을 먼저 고친다.
     """
     need = sorted(set(OFFENSIVE_STOCK_UNIVERSE + DEFENSIVE_STOCK_UNIVERSE + CANARY_ASSETS))
@@ -388,7 +388,7 @@ def build_stock_signal_block(prev_stock, s_meta, s_picks, s_weights_all, now_str
     risk_on = bool(risk_on)
     if risk_on:
         offense_picks, offense_weights = s_picks, s_weights_all
-        defense_picks = prev_stock.get('defense_picks', ['IEF', 'GLD', 'PDBC'])
+        defense_picks = prev_stock.get('defense_picks', ['IEF', 'BIL', 'GLD'])
         defense_weights = prev_stock.get('defense_weights', {})
         if not defense_weights and defense_picks:
             dw = (1.0 - 0.02) / len(defense_picks)
@@ -611,7 +611,7 @@ VERSION_HISTORY = [
 • 가드 없음 · BT Cal 8.12 단독 sleeve · alloc 60/20/20 Cal 3.95 (원화 기준, 5.8yr, 송금지연 5영업일)
 
 <b>▶ 주식 (V25 — snap-based stagger sd=69, 2026-05-29 도입)</b>
-• <b>유니버스:</b> SPY, QQQ, VEA, EEM, GLD, PDBC, VNQ (7종, R7)
+• <b>유니버스:</b> SPY, QQQ, VEA, EEM, GLD, VNQ (6종, R6)
 • <b>카나리:</b> EEM &gt; SMA200 (0.5% hysteresis)
 • <b>선정:</b> Z-score 랭킹(가중 Mom + Sharpe126) → 3-mom(30/72/230) 필터 → cap 1/3 + 현금
 • <b>스냅:</b> 69일 주기 × 3 snap 스태거 (23일 오프셋), 드리프트 5pp 발화일에도 교체
@@ -736,8 +736,8 @@ def get_cash_buffer(sleeve: str = 'stock'):
 STABLECOINS = ['USDT', 'USDC', 'BUSD', 'DAI', 'UST', 'TUSD', 'PAX', 'GUSD', 'FRAX', 'LUSD', 'MIM', 'USDN', 'FDUSD']
 
 # Stock Configuration (V25: R7 = R7B 의 EWJ 를 VNQ 로 교체. BT 기준 universe)
-OFFENSIVE_STOCK_UNIVERSE = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'PDBC', 'VNQ']
-DEFENSIVE_STOCK_UNIVERSE = ['IEF', 'BIL', 'BNDX', 'GLD', 'PDBC']
+OFFENSIVE_STOCK_UNIVERSE = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'VNQ']
+DEFENSIVE_STOCK_UNIVERSE = ['IEF', 'BIL', 'GLD']
 CANARY_ASSETS = ['EEM']
 STOCK_CANARY_MA_PERIOD = 200   # V24 spec (2026-05-27 정정, BT Cal 0.83 > SMA300/2% Cal 0.81)
 STOCK_CANARY_HYST = 0.005      # V24 spec (0.5%)
@@ -1113,7 +1113,7 @@ def calc_weighted_mom(s):
     return calc_ret(s, 252)
 
 def run_stock_strategy_v15(log, all_prices, target_date):
-    """V25 주식 전략: R7 유니버스(SPY/QQQ/VEA/EEM/GLD/PDBC/VNQ) + EEM SMA200 카나리 0.5%
+    """V25 주식 전략: R6 유니버스(SPY/QQQ/VEA/EEM/GLD/VNQ) + EEM SMA200 카나리 0.5%
     + Z-score 랭킹(가중 Mom + Sharpe126) → 3-mom(30/72/230) 필터 → cap 1/3 + 현금
     + Defense. 가드 없음 (앙상블 분산 단독 방어).
 

@@ -4,8 +4,8 @@ executor 가 trade time 에 직접 호출. recommend 도 display 용으로 동�
 signal_state.json 의존 없음. 입력 = 가격 dict + 이전 risk_on, 출력 = (picks, weights, risk_on, meta).
 
 V25 spec
-- Universe: R7 = SPY, QQQ, VEA, EEM, GLD, PDBC, VNQ
-- Defense: IEF, BIL, BNDX, GLD, PDBC
+- Universe: R6 = SPY, QQQ, VEA, EEM, GLD, VNQ (2026-12-04 PDBC 제외 — 연말 몰아주기 분배·구조 위험)
+- Defense: IEF, BIL, GLD (2026-12-04 BNDX·PDBC 제외 — 2006/2008/2017 창 순위합, research/bt_stock_gfc_*.py)
 - EEM canary SMA200 + 0.5% hyst
 - Offense: Z-score (Mom12M + Sharpe126) 랭킹 → 3-mom (30/72/230) 필터 → cap=1/3+Cash
 - Defense: 6M return top3 (positive only)
@@ -17,8 +17,8 @@ import pandas as pd
 from typing import Dict, List, Tuple, Optional
 
 CASH_ASSET = 'Cash'
-OFFENSIVE_STOCK_UNIVERSE = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'PDBC', 'VNQ']
-DEFENSIVE_STOCK_UNIVERSE = ['IEF', 'BIL', 'BNDX', 'GLD', 'PDBC']
+OFFENSIVE_STOCK_UNIVERSE = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'VNQ']
+DEFENSIVE_STOCK_UNIVERSE = ['IEF', 'BIL', 'GLD']
 STOCK_CANARY_TICKER = 'EEM'
 STOCK_CANARY_MA_PERIOD = 200
 STOCK_CANARY_HYST = 0.005   # 0.5%

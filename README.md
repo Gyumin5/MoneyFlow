@@ -8,7 +8,7 @@
 
 | 자산 | 버전 | 거래소 | 핵심 전략 | 단독 백테스트 |
 |------|------|--------|-----------|--------------|
-| 주식 | V25 (2026-05-29) | 한국투자증권 | R7 ETF, EEM SMA200±0.5% 카나리, Z-score(가중Mom+Sharpe126) → 3-mom 필터 → Top3 cap 1/3 + 7% Cash, 3트랜치 | window rank-sum 채택 (C안 avg_rank 1.246) |
+| 주식 | V25 (2026-05-29) | 한국투자증권 | R6 ETF, EEM SMA200±0.5% 카나리, Z-score(가중Mom+Sharpe126) → 3-mom 필터 → Top3 cap 1/3 + 7% Cash, 3트랜치 | window rank-sum 채택 (C안 avg_rank 1.246) |
 | 현물코인 | V24 (2026-04-30) | 업비트 | D_SMA42 단일, n_snap=7 snap_int=217 drift=0.10, BTC SMA42±1.5% 카나리 | Cal 1.69, CAGR +51.6%, MDD -30.7%, Sharpe 1.54 (6.1yr, 앵커 7곳 평균) |
 | 선물 | V25 (2026-05-28) | 바이낸스 | D_SMA42 sleeve, 동적 per-coin L=min(BTC_cap,K2), CROSSED 마진 | Cal 8.12, CAGR 312%, MDD -38.3% (5.6yr) |
 
@@ -94,12 +94,12 @@ python3 strategies/cap_defend/research/run_block_bootstrap.py    # block bootstr
 ### 주식 V25
 
 ```
-유니버스: SPY, QQQ, VEA, EEM, GLD, PDBC, VNQ (R7 — R7B의 EWJ를 VNQ로 교체)
+유니버스: SPY, QQQ, VEA, EEM, GLD, VNQ (R6 — 2026-12-04 PDBC 제외)
 카나리:   EEM SMA200 + 0.5% hysteresis (dead-zone: 진입 >SMA×1.005, 퇴출 <SMA×0.995)
 선정:     Z-score(가중Mom + Sharpe126) 랭킹 → 3-mom(30/72/230) 필터 → Top3
           · 가중Mom = 0.5×ret63 + 0.3×ret126 + 0.2×ret252
 비중:     Top3 cap=1/3 + Cash 7%
-방어:     IEF, BIL, BNDX, GLD, PDBC (고정 방어자산)
+방어:     IEF, BIL, GLD (고정 방어자산, 2026-12-04 BNDX·PDBC 제외)
 트랜치:   3개 (SNAP_PERIOD=69, STAGGER=23, N_SNAPS=3)
 드리프트: threshold 0.05. 종목교체 = 앵커일(69일) OR drift 5pp 발화일 (fresh 3-mom 재선정)
 가드:     없음 (EEM 카나리 + 3-mom 필터 + 분산 = 유일 방어)

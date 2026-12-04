@@ -114,8 +114,15 @@ V24 = 모든 자산 1D 단일 + drift trigger. 4h 멤버 제거, cron 1일 1회�
 
 ### 구성
 
-- Universe: R7 = SPY, QQQ, VEA, EEM, GLD, PDBC, VNQ (R7B 의 EWJ 를 VNQ 로 교체)
-- Defense: IEF, BIL, BNDX, GLD, PDBC
+- Universe: R6 = SPY, QQQ, VEA, EEM, GLD, VNQ (2026-12-04 PDBC 제외)
+- Defense: IEF, BIL, GLD (2026-12-04 BNDX·PDBC 제외)
+- 2026-12-04 종목군 변경: PDBC 는 연말 몰아주기 분배(2026-12-03 가격의 약 25%)가 가짜 드리프트와 종합과세를 만들어
+  공격·방어에서 뺐다(운영자 10440). 방어는 2006·2008-09·2017 시작 창 순위합에서 BIL·IEF·GLD 가 두 판 평균
+  상위(108개 중 5위, 기준선 BIL·GLD 25위)라 정했다(research/bt_stock_gfc_*.py, bt_stock_rate_regime.py).
+  공격 7번째 칸 후보 18종·부동산 9종도 재 봤지만 지금 6종을 꾸준히 이기는 것이 없었다(bt_stock_off_slot*.py,
+  bt_stock_reit_slot.py). 종목 적격 기준: 2017 이후 한 번 분배 3% 이하, ETN·K-1 조합형 제외.
+  유니버스에서 빠진 종목을 든 스냅샷은 `executor_stock.refill_retired_snaps` 가 그날 신호로 다시 채운다(앵커 시간표 유지).
+  채택 BT 모듈(bt_stock_coin_v3)은 옛 7종 상수를 들고 있다 — 신호 대조(signal_parity_daily)는 정본 표의 종목을 그 모듈에 넣어 돈다.
 - EEM canary SMA200 + 0.5% hysteresis
 - 선정: Z-score (Mom + Sharpe126) 랭킹 → 3-mom (30/72/230) 필터 → cap=1/3+Cash
   · Z-rank Mom = 가중 0.5×ret63 + 0.3×ret126 + 0.2×ret252 (채택 BT bt_stock_coin_v3.precompute 정의). 2026-06-06 정정: 라이브 calc_weighted_mom 이 순수252(V15 잔재)였어 채택BT와 종목선정 16.8% 어긋남 → 가중으로 수정, replay-diff 100% 정합. 함수명 믿지 말고 구현 확인.

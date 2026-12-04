@@ -2,11 +2,11 @@
 Cap Defend Recommendation Script (Standard Version)
 ===================================================
 주식 V25: snap-based 3-tranche stagger (SNAP_PERIOD=69d, STAGGER=23d, N_SNAPS=3)
-- Universe: R7 = SPY, QQQ, VEA, EEM, GLD, PDBC, VNQ (7 ETFs)
+- Universe: R6 = SPY, QQQ, VEA, EEM, GLD, VNQ (6 ETFs)
 - Canary: EEM > SMA200 (0.5% hysteresis)
 - Selection: Z-score(가중 Mom + Sharpe126) 랭킹 → 3-mom(30/72/230) 필터 → cap=1/3 + Cash
   · 가중 Mom = 0.5×ret63 + 0.3×ret126 + 0.2×ret252 (순수 252 아니다)
-- Defense: Top 3 by 6M return from (IEF, BIL, BNDX, GLD, PDBC)
+- Defense: Top 3 by 6M return from (IEF, BIL, GLD)
 - 가드 없음 (앙상블 분산이 유일 방어)
 - 정본은 strategies/cap_defend/stock_strategy_v25.py 다. 이 설명이 그것과
   어긋나면 모듈 쪽이 맞다.
@@ -141,7 +141,7 @@ def require_stock_prices(prices):
     """주식 전략 입력이 온전한지 본다. 온전하면 None, 아니면 사유 한 줄.
 
     보는 것은 선정 결과가 아니라 입력 집합이다 — 뽑힌 종목 수로 판정하지 않는다.
-    PDBC·SPY 둘만 뽑히는 것은 정상일 수 있다. 상장폐지·티커 변경은 입력 정의가 바뀐
+    GLD·SPY 둘만 뽑히는 것은 정상일 수 있다. 상장폐지·티커 변경은 입력 정의가 바뀐
     사건이므로 그때는 코드의 목록을 먼저 고친다.
     """
     need = sorted(set(OFFENSIVE_STOCK_UNIVERSE + DEFENSIVE_STOCK_UNIVERSE + CANARY_ASSETS))
@@ -194,8 +194,8 @@ CASH_ASSET = 'Cash'
 STABLECOINS = ['USDT', 'USDC', 'BUSD', 'DAI', 'UST', 'TUSD', 'PAX', 'GUSD', 'FRAX', 'LUSD', 'MIM', 'USDN', 'FDUSD']
 
 # Stock Configuration (V15: R7 Universe + EEM-only Canary)
-OFFENSIVE_STOCK_UNIVERSE = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'PDBC', 'VNQ']
-DEFENSIVE_STOCK_UNIVERSE = ['IEF', 'BIL', 'BNDX', 'GLD', 'PDBC']
+OFFENSIVE_STOCK_UNIVERSE = ['SPY', 'QQQ', 'VEA', 'EEM', 'GLD', 'VNQ']
+DEFENSIVE_STOCK_UNIVERSE = ['IEF', 'BIL', 'GLD']
 CANARY_ASSETS = ['EEM']
 STOCK_CANARY_MA_PERIOD = 200
 STOCK_CANARY_HYST = 0.005  # 0.5% hysteresis
