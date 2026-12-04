@@ -2514,6 +2514,69 @@ def _kis_fill_recent(ticker, have_last_date, target_date):
     return filled
 
 
+PRICE_CROSSCHECK_ENABLED = True  # 야후 수정종가 최근 수익률을 KIS 수정주가(MODP=1)와 대조 (2026-12-04)
+PRICE_CROSSCHECK_DAYS = 5        # 최근 몇 거래일 수익률을 대조하나
+PRICE_CROSSCHECK_TOL = 0.02      # 하루 수익률이 이만큼 넘게 어긋나면 KIS 수익률로 잇는다
+PRICE_CROSSCHECK_JUMP = 0.15     # KIS 로 확인 못 한 하루 변동이 이보다 크면 그 회차를 건너뛴다
+
+
+def _kis_adjusted_closes(ticker, target_date):
+    """KIS 해외 일봉 수정주가(MODP=1) {Timestamp: close}. 실패하면 {}.
+
+    분배락이 있으면 KIS 는 과거 가격을 깎아 둔다(2026-12-03 PDBC: 원가 17.95→13.38,
+    수정가 13.46→13.38). 야후는 그 조정을 하루 이상 늦게 할 때가 있다.
+    """
+    import pandas as pd
+    excd = QUOTE_EXCD_MAP.get(ticker, 'NAS')
+    out = {}
+    try:
+        data = _get('/uapi/overseas-price/v1/quotations/dailyprice', 'HHDFS76240000', {
+            'AUTH': '', 'EXCD': excd, 'SYMB': ticker,
+            'GUBN': '0', 'BYMD': target_date.strftime('%Y%m%d'), 'MODP': '1',
+        }, retries=2)
+        for it in data.get('output2', []) or []:
+            if not isinstance(it, dict) or not it.get('xymd') or not it.get('clos'):
+                continue
+            c = _finite(it['clos'])
+            if c > 0:
+                out[pd.to_datetime(it['xymd'], format='%Y%m%d')] = c
+    except Exception as e:
+        log(f'  ⚠️ KIS 수정주가 {ticker}: {e}')
+    return out
+
+
+def _crosscheck_adjusted(out):
+    """야후 시계열의 최근 PRICE_CROSSCHECK_DAYS 일 수익률을 KIS 수정주가 수익률과 대조한다.
+
+    어긋난 날(|차| > TOL)은 그날 앞쪽 야후 가격 전체에 같은 배율을 곱해 그날 수익률을
+    KIS 값으로 맞춘다 — 앞쪽 날끼리의 수익률은 안 바뀐다. 분배락을 늦게 반영한 야후 값이
+    가짜 폭락으로 신호에 들어가는 것을 막는다(2026-12-03 PDBC 가짜 -25%).
+    KIS 로 확인 못 한 날에 |수익률| > JUMP 가 있으면 확인 불가로 보고 그 종목을 돌려준다.
+    out 을 제자리에서 고치고, 확인 불가 종목 목록을 돌려준다.
+    """
+    import pandas as pd
+    unverified = []
+    for t in list(out.keys()):
+        s = out[t]
+        r_y = s.pct_change().iloc[-PRICE_CROSSCHECK_DAYS:].dropna()
+        kis = _kis_adjusted_closes(t, s.index[-1].date())
+        r_k = pd.Series(kis).sort_index().pct_change() if kis else pd.Series(dtype=float)
+        fixed = []
+        for d in reversed(r_y.index):
+            rk = r_k.get(d)
+            if rk is None or pd.isna(rk):
+                if abs(r_y[d]) > PRICE_CROSSCHECK_JUMP:
+                    unverified.append(f'{t} {d.date()} {r_y[d]:+.1%}')
+                continue
+            if abs(r_y[d] - rk) > PRICE_CROSSCHECK_TOL:
+                s.loc[s.index < d] *= (1 + r_y[d]) / (1 + rk)  # 새 수익률 = s[d]/(앞날×배율) - 1 = rk
+                fixed.append(f'{d.date()} 야후 {r_y[d]:+.2%} → KIS {rk:+.2%}')
+        if fixed:
+            out[t] = s
+            log(f'  🔧 {t}: 수정주가 대조로 이음 {fixed}')
+    return unverified
+
+
 def _resolve_common_date(last_dates, max_close_date, tol_bd=DATE_ALIGN_TOLERANCE_BD):
     """종목별 마지막일이 불일치할 때 전 종목 공통 최신일(=min(last_dates))과 그 신선도 판정.
 
@@ -2608,6 +2671,12 @@ def _fetch_strategy_prices(tickers, days=400, max_close_date=None):
                 log(f'  ⚠️ 가격 마지막 date 불일치 + 공통일 {common_last} 너무 과거 '
                     f'(gap {gap_bd}bd > {DATE_ALIGN_TOLERANCE_BD}) — HARD FAIL: {last_dates}')
                 out['__date_mismatch__'] = last_dates  # type: ignore
+                return out
+    if out and PRICE_CROSSCHECK_ENABLED:
+        unverified = _crosscheck_adjusted(out)
+        if unverified:
+            log(f'  ⚠️ 큰 하루 변동을 KIS 수정주가로 확인 못 함 — HARD FAIL: {unverified}')
+            out['__price_unverified__'] = unverified  # type: ignore
     return out
 
 
@@ -2631,6 +2700,10 @@ def _compute_signal_v25(state):
         if '__date_mismatch__' in prices:
             dm = prices.pop('__date_mismatch__')
             send_telegram(f'⚠️ V25 stock: 가격 기준일 불일치 {dm} — 주문 SKIP')
+            return None
+        if '__price_unverified__' in prices:
+            pu = prices.pop('__price_unverified__')
+            send_telegram(f'⚠️ V25 stock: 큰 하루 변동을 수정주가로 확인 못 함 {pu} — 주문 SKIP')
             return None
         if len(prices) < 5:
             log(f'  ⚠️ V25 strategy: 가격 부족 ({len(prices)} 종목)')

@@ -53,10 +53,11 @@ def fetch(frames, max_close_date=_dt.date(2026, 10, 28)):
     fake = types.ModuleType('yfinance')
     fake.download = lambda t, **kw: frames.get(t)
     old_mod = sys.modules.get('yfinance')
-    old_log, old_fill = ex.log, ex.KIS_FILL_ENABLED
+    old_log, old_fill, old_cc = ex.log, ex.KIS_FILL_ENABLED, ex.PRICE_CROSSCHECK_ENABLED
     sys.modules['yfinance'] = fake
     ex.log = lambda *a, **k: None
     ex.KIS_FILL_ENABLED = False        # 이 칸은 야후 쪽 경계만 본다
+    ex.PRICE_CROSSCHECK_ENABLED = False
     try:
         return ex._fetch_strategy_prices(list(frames), max_close_date=max_close_date)
     finally:
@@ -64,7 +65,7 @@ def fetch(frames, max_close_date=_dt.date(2026, 10, 28)):
             sys.modules.pop('yfinance', None)
         else:
             sys.modules['yfinance'] = old_mod
-        ex.log, ex.KIS_FILL_ENABLED = old_log, old_fill
+        ex.log, ex.KIS_FILL_ENABLED, ex.PRICE_CROSSCHECK_ENABLED = old_log, old_fill, old_cc
 
 
 print("[1] 야후 종가 — 유한한 양수만 들어온다")
