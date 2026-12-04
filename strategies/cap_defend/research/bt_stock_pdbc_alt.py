@@ -25,7 +25,7 @@ TX = 0.001
 TAX = 0.15
 BASE_OFF = ("SPY", "QQQ", "VEA", "EEM", "GLD", "PDBC", "VNQ")
 BASE_DEF = ("IEF", "BIL", "BNDX", "GLD", "PDBC")
-CANDS = ("SLV", "COMT", "BCI", "CMDY", "TIP", "TLT", "DBMF")
+CANDS = ("SLV", "COMT", "BCI", "CMDY", "TIP", "TLT", "DBMF", "DJP", "GUNR", "XLE")
 ALL = sorted(set(BASE_OFF + BASE_DEF + CANDS))
 
 
@@ -72,6 +72,7 @@ def run(p, divy, off, dfn, start, end, anchor, def_mode='ew', tax=False,
     snaps = [{'phase': (anchor + k * stag) % snap_int, 't': {CASH: 1.0}} for k in range(n_snaps)]
     hold = {CASH: 1.0}; prev_can = bool(canary.loc[dates[0]])
     held_days = {}
+    dist = {}  # 연도별 받은 분배금 / 그날 평가액 합 (세전)
 
     def on_pick(d):
         picks = []
@@ -109,6 +110,8 @@ def run(p, divy, off, dfn, start, end, anchor, def_mode='ew', tax=False,
                 if k == CASH: continue
                 a, b = p.at[pd_, k], p.at[d, k]
                 if pd.notna(a) and pd.notna(b) and a > 0: hold[k] *= b / a
+                if divy.at[d, k] > 0:
+                    dist[d.year] = dist.get(d.year, 0) + hold[k] * divy.at[d, k] / sum(hold.values())
                 if tax and divy.at[d, k] > 0: hold[k] *= 1 - TAX * divy.at[d, k]
                 held_days[k] = held_days.get(k, 0) + 1
         can = bool(canary.at[d])
@@ -126,7 +129,7 @@ def run(p, divy, off, dfn, start, end, anchor, def_mode='ew', tax=False,
             pv = tot * (1 - TX * ht)
             hold = {k: pv * w for k, w in tg.items() if w > 0}
         eq.append(sum(hold.values()))
-    return pd.Series(eq, index=dates), held_days
+    return pd.Series(eq, index=dates), held_days, dist
 
 
 def stats(e):
@@ -158,6 +161,8 @@ def main():
     print('\n연도별 분배수익률(분배금/전일 종가 합, %)')
     yr = divy[list(ALL)].groupby(divy.index.year).sum() * 100
     print(yr.loc[2017:].round(2).to_string())
+    print('\n한 번 분배의 최대 크기(분배금/전일 종가, %%, 2017~)')
+    print((divy.loc['2017':][list(ALL)].max() * 100).round(2).sort_values(ascending=False).to_string())
     first = adj.apply(lambda s: s.first_valid_index())
     print('\n가격 시작일'); print(first.dt.date.to_string())
 
@@ -180,7 +185,7 @@ def main():
                     p = adj[sorted(need)]
                     res, held = [], {}
                     for a in anchors:
-                        e, h = run(p, divy, off, dfn, start, end, a, def_mode=dm, tax=tax)
+                        e, h, _ = run(p, divy, off, dfn, start, end, a, def_mode=dm, tax=tax)
                         eqs_by_anchor[a][name] = e
                         res.append(stats(e))
                         for k, n in h.items(): held[k] = held.get(k, 0) + n
