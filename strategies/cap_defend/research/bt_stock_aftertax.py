@@ -32,7 +32,7 @@ FIN_LIMIT = 2.0e7
 CG_DEDUCT = 2.5e6
 CG_RATE = 0.22
 HEALTH = 0.08
-LUMP = 0.05
+LUMP = 0.03  # 운영자 기준: 한 번 분배가 가격의 3% 를 넘으면 몰아주기
 ANCHORS = list(range(0, 69, 7))
 
 
@@ -102,6 +102,7 @@ def run(p, divy, off, dfn, start, end, anchor, marginal, yearend=False, cashlike
     for i, d in enumerate(dates):
         if i > 0:
             pd_ = dates[i - 1]
+            tot_prev = sum(hold.values())
             for k in list(hold):
                 if k == CASH: continue
                 a, b = p.at[pd_, k], p.at[d, k]
@@ -112,7 +113,7 @@ def run(p, divy, off, dfn, start, end, anchor, marginal, yearend=False, cashlike
                 dv = divy.at[d, k]
                 if dv > 0:
                     amt = before * dv  # 전일 종가 기준 분배금
-                    book(d.year)['dist'] += amt / sum(hold.values())
+                    book(d.year)['dist'] += amt / tot_prev  # 전일 평가액 대비
                     net = amt * (1 - m.TAX)
                     hold[k] -= amt * m.TAX
                     basis[k] = basis.get(k, 0.0) + net
