@@ -404,12 +404,14 @@ def build_stock_signal_block(prev_stock, s_meta, s_picks, s_weights_all, now_str
         defense_picks, defense_weights = s_picks, s_weights_all
         offense_picks = prev_stock.get('offense_picks', [])
         offense_weights = prev_stock.get('offense_weights', {})
-        # 옛 유니버스(PDBC)가 남긴 공격 목록은 비운다 — 지어내지 않는다(2026-12-04 리뷰 2번).
+        # 옛 유니버스(PDBC)가 남긴 공격 목록은 전량 현금으로 둔다(2026-12-04 리뷰 2번).
+        # 빈 dict 로 두면 신호대조가 '공격 비중이 비어 있다' 로 비교를 못 한다(12-05 실측).
+        # 수비 날 집행기가 직접 만드는 공격 칸도 같은 모양이다(picks [] · {'Cash': 1.0}).
         _off_ok = set(OFFENSIVE_STOCK_UNIVERSE)
         if (not isinstance(offense_picks, list) or not set(offense_picks) <= _off_ok
                 or not isinstance(offense_weights, dict)
                 or not {t for t in offense_weights if t != 'Cash'} <= _off_ok):
-            offense_picks, offense_weights = [], {}
+            offense_picks, offense_weights = [], {'Cash': 1.0}
 
     blk = {
         'offense_picks': offense_picks,

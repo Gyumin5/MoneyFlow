@@ -260,8 +260,8 @@ def main():
     check('B2b 옛 방어 목록(BNDX)은 버리고 지금 방어 셋으로 둔다',
           b['defense_picks'] == ['IEF', 'BIL', 'GLD'] and 'BNDX' not in b['defense_weights'], str(b))
     b = build(OLD, {'compute_ok': True, 'risk_on': False, 'basis': BASIS}, TODAY_PICKS, TODAY_W, NOW)
-    check('B2c 옛 공격 목록(PDBC)은 비운다',
-          b['offense_picks'] == [] and b['offense_weights'] == {}, str(b))
+    check('B2c 옛 공격 목록(PDBC)은 전량 현금으로 둔다 (빈 dict 는 신호대조가 못 읽는다)',
+          b['offense_picks'] == [] and b['offense_weights'] == {'Cash': 1.0}, str(b))
 
     fail_meta = {'compute_ok': False, 'fail_reason': 'module_load_failed',
                  'risk_on': True, 'basis': BASIS}
