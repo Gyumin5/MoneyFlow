@@ -474,6 +474,13 @@ cd /home/gmoh/mon/251229 && bash run_tests.sh
 - `trade/ops/check_state_backup_health.py` → 집에서만 돈다 (매시 40분, 그 수신이 멈췄는지 본다)
 - `trade/ops/crontab.txt` → `crontab -l` 사본
 
+### 일간 리포트 입출금에 "확인 필요" 가 뜨면 운영자에게 묻는다
+
+중계된 일간 리포트에 "확인 필요" 줄이 있으면, 세션이 원인을 짐작했더라도 운영자에게 그날
+입출금이 있었는지 묻는다(운영자 텔레그램 10520). 답을 받으면 서버 `~/cash_flow_confirm.json`
+에 그날 항목을 넣는다(입출금 아님이면 `amount_krw` 0, 백업 먼저). 그다음
+`python3 ~/cash_flow_ledger.py` 로 결과를 먼저 보고 `--write` 로 장부를 고친다.
+
 ### 서버가 보낸 경보는 집 세션에 자동으로 들어온다
 
 서버 감시(`parity_watch.py`·`balance_read_watch.py`)는 서버 자기 텔레그램 봇으로 운영자에게
